@@ -1,0 +1,2138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MIDNIGHT BUS — Route 13</title>
+<style>
+/* ============================================================
+   MIDNIGHT BUS — Design tokens
+   Palette:
+     --void:      #0a0a0c  (background, deep night)
+     --amber:     #c9914e  (sodium-vapor interior light)
+     --amber-dim: #6e5128  (amber at low sanity / flicker)
+     --bone:      #e8e6df  (fluorescent flicker white / text)
+     --transit:   #16202c  (window night-blue)
+     --wrong:     #7a2222  (danger / accusation / death — used sparingly)
+     --static:    #2a2a2e  (panel steel)
+   Type:
+     display/UI:  'Special Elite', Courier New monospace — ticket/terminal feel
+     narrative:   'IM Fell', Georgia serif — worn storybook serif
+   ============================================================ */
+:root{
+  --void:#0a0a0c;
+  --amber:#c9914e;
+  --amber-dim:#6e5128;
+  --bone:#e8e6df;
+  --bone-dim:#9a978c;
+  --transit:#16202c;
+  --wrong:#7a2222;
+  --wrong-bright:#b33a3a;
+  --static:#23232a;
+  --static-light:#34343c;
+  --good:#5e8c6a;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{
+  width:100%; height:100%; overflow:hidden;
+  background:var(--void);
+  font-family:'Courier New', monospace;
+  color:var(--bone);
+  -webkit-font-smoothing:antialiased;
+}
+body{
+  display:flex; align-items:center; justify-content:center;
+  user-select:none;
+}
+#app{
+  position:relative;
+  width:100vw; height:100vh;
+  max-width:900px; max-height:1000px;
+  background:var(--void);
+  overflow:hidden;
+  box-shadow:0 0 80px rgba(0,0,0,0.9) inset;
+  display:flex; flex-direction:column;
+}
+@media (min-width:901px){
+  #app{ border:1px solid #000; box-shadow:0 0 120px rgba(201,145,78,0.06), 0 0 0 2000px #050506; }
+}
+
+/* scanline / grain overlay for whole app */
+#grain{
+  position:absolute; inset:0; pointer-events:none; z-index:500;
+  opacity:0.05; mix-blend-mode:overlay;
+  background-image: repeating-linear-gradient(0deg, #fff 0px, transparent 1px, transparent 2px);
+}
+#vignette{
+  position:absolute; inset:0; pointer-events:none; z-index:499;
+  background:radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(0,0,0,0.55) 100%);
+}
+#flash-overlay{
+  position:absolute; inset:0; pointer-events:none; z-index:600;
+  background:#fff; opacity:0; 
+}
+#jumpscare-overlay{
+  position:absolute; inset:0; z-index:700; pointer-events:none;
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; background:#000;
+}
+
+::-webkit-scrollbar{ width:6px; }
+::-webkit-scrollbar-thumb{ background:var(--amber-dim); }
+::-webkit-scrollbar-track{ background:var(--static); }
+
+button{
+  font-family:inherit; cursor:pointer; border:none; background:none; color:inherit;
+}
+button:focus-visible, [tabindex]:focus-visible{
+  outline:2px solid var(--amber); outline-offset:2px;
+}
+.sr-only{
+  position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0);
+}
+
+/* ============== SCREENS ============== */
+.screen{
+  position:absolute; inset:0;
+  display:none; flex-direction:column;
+  opacity:0;
+}
+.screen.active{ display:flex; }
+.screen.fade-in{ animation: fadeIn 0.6s ease forwards; }
+.screen.fade-out{ animation: fadeOut 0.4s ease forwards; }
+@keyframes fadeIn{ from{opacity:0;} to{opacity:1;} }
+@keyframes fadeOut{ from{opacity:1;} to{opacity:0;} }
+
+.modal-screen{
+  align-items:center; justify-content:center;
+  background:rgba(5,5,6,0.92);
+  z-index:300;
+}
+
+/* ============== TITLE ============== */
+#screen-title{
+  align-items:center; justify-content:center;
+  background:radial-gradient(ellipse at 50% 20%, #14110d 0%, #050506 70%);
+}
+.title-fog{
+  position:absolute; inset:0;
+  background:
+    radial-gradient(ellipse 600px 200px at 20% 90%, rgba(201,145,78,0.05), transparent),
+    radial-gradient(ellipse 600px 200px at 80% 10%, rgba(201,145,78,0.04), transparent);
+  animation: fogDrift 18s ease-in-out infinite alternate;
+}
+@keyframes fogDrift{ from{transform:translateX(-20px);} to{transform:translateX(20px);} }
+.title-wrap{ text-align:center; padding:24px; position:relative; z-index:2; }
+.title-route{
+  font-size:11px; letter-spacing:4px; color:var(--bone-dim); margin-bottom:18px;
+}
+.title-logo{
+  font-family:Georgia, 'Times New Roman', serif;
+  font-size:clamp(40px,9vw,72px);
+  letter-spacing:2px;
+  color:var(--bone);
+  text-shadow:0 0 30px rgba(201,145,78,0.35), 0 2px 0 #000;
+  animation: titleFlicker 6s steps(1) infinite;
+}
+.title-logo span{ display:block; color:var(--amber); }
+@keyframes titleFlicker{
+  0%,92%,100%{ opacity:1; }
+  93%{ opacity:0.4; }
+  94%{ opacity:1; }
+  95%{ opacity:0.6; }
+  96%{ opacity:1; }
+}
+.title-sub{
+  font-style:italic; color:var(--bone-dim); margin:14px 0 36px;
+  font-family:Georgia, serif; font-size:15px; letter-spacing:0.5px;
+}
+.title-menu{ display:flex; flex-direction:column; gap:10px; align-items:center; }
+.menu-btn{
+  width:min(320px, 78vw);
+  padding:14px 18px;
+  background:var(--static);
+  border:1px solid #3a352c;
+  color:var(--bone);
+  font-size:13px; letter-spacing:2px;
+  transition:background 0.2s, border-color 0.2s, transform 0.15s;
+  position:relative;
+}
+.menu-btn:hover{ background:var(--static-light); border-color:var(--amber-dim); }
+.menu-btn:active{ transform:scale(0.97); }
+.menu-btn.ghost{ background:transparent; color:var(--bone-dim); border-color:#2a2620; font-size:11px; }
+.menu-btn.small{ width:auto; padding:10px 22px; font-size:11px; }
+.title-foot{ margin-top:30px; font-size:10px; color:#4a473e; letter-spacing:1.5px; }
+
+/* ============== MODAL ============== */
+.modal-card{
+  background:#0e0d0f; border:1px solid var(--amber-dim);
+  width:min(560px,88vw); max-height:82vh;
+  padding:28px 26px; display:flex; flex-direction:column; gap:16px;
+  box-shadow:0 0 60px rgba(0,0,0,0.8);
+}
+.modal-card.wide{ width:min(640px,90vw); }
+.modal-card h2{
+  font-family:Georgia,serif; letter-spacing:1px; color:var(--amber); font-size:20px;
+  border-bottom:1px solid #2a2620; padding-bottom:12px;
+}
+.modal-body{
+  overflow-y:auto; font-size:13.5px; line-height:1.8; color:var(--bone-dim);
+  font-family:Georgia, serif; display:flex; flex-direction:column; gap:10px;
+}
+.modal-body strong{ color:var(--amber); font-family:'Courier New',monospace; }
+.ach-progress{ font-size:11px; color:var(--bone-dim); letter-spacing:1px; }
+
+/* achievement rows */
+.ach-row{
+  display:flex; gap:12px; align-items:flex-start;
+  padding:10px; border:1px solid #211f1c; background:#131211;
+}
+.ach-row.locked{ opacity:0.45; }
+.ach-icon{ font-size:20px; width:28px; flex:none; text-align:center; }
+.ach-name{ color:var(--bone); font-family:'Courier New',monospace; font-size:12.5px; letter-spacing:0.5px; }
+.ach-desc{ color:var(--bone-dim); font-size:11.5px; margin-top:3px; }
+
+/* ============== GAME SCREEN / HUD ============== */
+#screen-game{ background:var(--void); }
+#hud{
+  display:flex; align-items:center; gap:14px;
+  padding:10px 14px;
+  background:#0d0c0e; border-bottom:1px solid #211f1c;
+  flex:none; z-index:10;
+}
+.hud-block{ display:flex; flex-direction:column; gap:3px; }
+.hud-block.grow{ flex:1; min-width:0; }
+.hud-label{ font-size:9px; letter-spacing:2px; color:var(--bone-dim); }
+.hud-value{ font-size:15px; color:var(--amber); }
+.hud-stopname{
+  font-size:12px; color:var(--bone); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.sanity-meter{
+  width:90px; height:10px; background:#1a1816; border:1px solid #322e26; position:relative; overflow:hidden;
+}
+.sanity-fill{
+  height:100%; width:100%; background:linear-gradient(90deg,#5e8c6a,#c9914e 70%,#7a2222);
+  transition:width 0.8s ease;
+}
+.hud-pause{
+  font-size:14px; color:var(--bone-dim); padding:8px; flex:none;
+}
+.hud-pause:hover{ color:var(--amber); }
+
+/* ============== BUS VIEWPORT ============== */
+#bus-viewport{
+  flex:1; position:relative; overflow:hidden; min-height:0;
+  background:#08070a;
+}
+#bus-svg{ width:100%; height:100%; display:block; }
+#bus-svg #ceiling-light{
+  animation: ceilFlicker 4.5s steps(1,end) infinite;
+}
+@keyframes ceilFlicker{
+  0%,100%{ opacity:1; }
+  4%{ opacity:0.3; }
+  5%{ opacity:1; }
+  6%{ opacity:0.15; }
+  7%{ opacity:1; }
+  60%{ opacity:1; }
+  61%{ opacity:0.5; }
+  62%{ opacity:1; }
+}
+#flicker-bar{ mix-blend-mode:multiply; }
+
+#vhs-tracking{
+  position:absolute; inset:0; pointer-events:none; opacity:0;
+  background:repeating-linear-gradient(0deg, rgba(255,255,255,0.06) 0px, transparent 2px, transparent 4px);
+}
+#static-burst{
+  position:absolute; inset:0; pointer-events:none; opacity:0; z-index:50;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.08) 0px, transparent 1px, transparent 3px),
+    #1a1a1a;
+}
+.static-active{ animation: staticFlash 0.18s steps(2) 4; }
+@keyframes staticFlash{ 0%,100%{opacity:0;} 50%{opacity:0.85;} }
+
+/* passenger silhouettes in stage */
+#passenger-stage{ cursor:default; }
+#bus-viewport.viewport-shake{ animation: viewportShake 0.4s ease; }
+@keyframes viewportShake{
+  0%,100%{ transform:translate(0,0); }
+  25%{ transform:translate(-5px,2px); }
+  75%{ transform:translate(5px,-2px); }
+}
+.passenger-fade-in{ animation: passIn 0.9s ease forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes passIn{ from{ opacity:0; } to{ opacity:1; } }
+.passenger-fade-out{ animation: passOut 0.4s ease forwards; }
+@keyframes passOut{ from{ opacity:1; } to{ opacity:0; } }
+
+/* ============== NARRATIVE BOX ============== */
+#narrative-box{
+  flex:none; min-height:64px; max-height:120px; overflow-y:auto;
+  background:#0d0c0e; border-top:1px solid #211f1c; border-bottom:1px solid #211f1c;
+  padding:12px 16px; z-index:10;
+}
+#narrative-text{
+  font-family:Georgia, serif; font-size:13.5px; line-height:1.65; color:var(--bone);
+  font-style:italic;
+}
+#narrative-text .speaker{ color:var(--amber); font-style:normal; font-weight:bold; }
+
+/* ============== ACTION PANEL ============== */
+#action-panel{
+  flex:none; display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:1px;
+  background:#211f1c; z-index:10;
+}
+.action-btn{
+  background:#131211; padding:14px 4px;
+  display:flex; flex-direction:column; align-items:center; gap:4px;
+  font-size:10px; letter-spacing:1px; color:var(--bone-dim);
+  transition:background 0.15s, color 0.15s;
+}
+.action-btn .action-icon{ font-size:18px; }
+.action-btn:hover:not(:disabled){ background:#1c1a17; color:var(--bone); }
+.action-btn:disabled{ opacity:0.3; cursor:default; }
+.action-btn.ride:hover:not(:disabled){ color:var(--good); }
+.action-btn.accuse:hover:not(:disabled){ color:var(--wrong-bright); }
+.action-btn.ticket.urgent .action-icon{ animation:pulse 1s ease infinite; }
+@keyframes pulse{ 0%,100%{transform:scale(1);} 50%{transform:scale(1.15);} }
+
+/* clue panel */
+#clue-panel{
+  position:absolute; left:0; right:0; bottom:64px;
+  background:#0e0d0f; border-top:1px solid var(--amber-dim);
+  max-height:0; overflow:hidden; transition:max-height 0.35s ease;
+  z-index:60; display:flex; flex-direction:column;
+  pointer-events:none;
+}
+#clue-panel.open{ max-height:50%; pointer-events:auto; }
+#clue-list{ overflow-y:auto; padding:14px 16px; flex:1; display:flex; flex-direction:column; gap:8px; }
+.clue-item{
+  font-size:12.5px; line-height:1.6; color:var(--bone); font-family:Georgia,serif;
+  padding:9px 10px; background:#161413; border-left:2px solid var(--amber-dim);
+  animation: clueIn 0.4s ease;
+}
+.clue-item.anomaly{ border-left-color:var(--wrong-bright); color:#e8c9c9; }
+@keyframes clueIn{ from{opacity:0; transform:translateX(-6px);} to{opacity:1; transform:translateX(0);} }
+#clue-panel .menu-btn.small{ align-self:center; margin:10px 0; }
+
+/* ============== ENDING SCREEN ============== */
+#screen-ending{
+  align-items:center; justify-content:center; text-align:center;
+  background:radial-gradient(ellipse at 50% 30%, #14110d 0%, #050506 70%);
+  overflow-y:auto;
+}
+.ending-wrap{ padding:40px 24px; max-width:600px; }
+.ending-eyebrow{ font-size:11px; letter-spacing:4px; color:var(--bone-dim); margin-bottom:14px; }
+.ending-title{
+  font-family:Georgia,serif; font-size:clamp(28px,6vw,42px); color:var(--amber);
+  margin-bottom:18px; text-shadow:0 0 24px rgba(201,145,78,0.3);
+}
+.ending-text{
+  font-family:Georgia,serif; font-style:italic; color:var(--bone); line-height:1.8;
+  font-size:14.5px; margin-bottom:24px;
+}
+.ending-stats{
+  display:flex; gap:18px; justify-content:center; flex-wrap:wrap; margin-bottom:18px;
+  font-size:12px; color:var(--bone-dim);
+}
+.ending-stats b{ color:var(--amber); display:block; font-size:16px; }
+.ending-unlocks{ margin-bottom:24px; font-size:11.5px; color:var(--good); letter-spacing:0.5px; }
+
+/* ============== TOAST (achievements) ============== */
+#toast-container{
+  position:absolute; top:70px; right:14px; z-index:800;
+  display:flex; flex-direction:column; gap:8px; align-items:flex-end;
+}
+.toast{
+  background:#15130f; border:1px solid var(--amber-dim); padding:10px 14px;
+  font-size:11px; max-width:240px; box-shadow:0 4px 20px rgba(0,0,0,0.6);
+  animation: toastIn 0.4s ease, toastOut 0.5s ease 3.6s forwards;
+  display:flex; gap:8px; align-items:center;
+}
+.toast b{ color:var(--amber); display:block; font-size:11px; letter-spacing:0.5px; }
+.toast span.t-icon{ font-size:16px; }
+@keyframes toastIn{ from{ opacity:0; transform:translateX(30px);} to{opacity:1; transform:translateX(0);} }
+@keyframes toastOut{ to{ opacity:0; transform:translateX(20px);} }
+
+/* ============== FULLSCREEN EFFECTS ============== */
+#flash-overlay.flash-active{ animation: flashPulse 0.25s ease; }
+@keyframes flashPulse{ 0%{opacity:0;} 30%{opacity:0.85;} 100%{opacity:0;} }
+
+#jumpscare-overlay.active{ opacity:1; transition:opacity 0.01s; background:#fff; }
+#jumpscare-overlay.fading{ opacity:0; transition:opacity 1.3s ease; background:#000; }
+
+/* strobe beats: alternate blinding white / full face, faster than the eye can settle */
+#jumpscare-overlay.strobe-1{ background:#fff; }
+#jumpscare-overlay.strobe-1 svg{ opacity:0; }
+#jumpscare-overlay.strobe-2{ background:#000; }
+#jumpscare-overlay.strobe-2 svg{ opacity:1; transform:scale(1.3); filter:contrast(1.6) saturate(0.3); }
+#jumpscare-overlay.strobe-3{ background:#fff; }
+#jumpscare-overlay.strobe-3 svg{ opacity:0.15; }
+
+/* the hold: face fills the screen, creeping zoom + jittery glitch shake on the ghost layers */
+#jumpscare-overlay.hold{ background:#000; }
+#jumpscare-overlay.hold svg{
+  opacity:1;
+  animation: jumpscareHold 0.48s steps(1,end) forwards, jumpscareGlitch 0.08s steps(2) infinite;
+}
+@keyframes jumpscareHold{
+  0%{ transform:scale(1.15); }
+  100%{ transform:scale(1.55); }
+}
+@keyframes jumpscareGlitch{
+  0%,100%{ filter: contrast(1.3) saturate(0.4); }
+  50%{ filter: contrast(1.6) saturate(0.2) hue-rotate(8deg); }
+}
+#jumpscare-overlay.hold svg g:nth-child(2){ animation: ghostJitterA 0.09s steps(2) infinite; }
+#jumpscare-overlay.hold svg g:nth-child(3){ animation: ghostJitterB 0.11s steps(2) infinite; }
+@keyframes ghostJitterA{ 0%,100%{ transform:translate(-4px,0); } 50%{ transform:translate(2px,1px); } }
+@keyframes ghostJitterB{ 0%,100%{ transform:translate(4px,0); } 50%{ transform:translate(-2px,-1px); } }
+
+/* the cut: instant hard black, nothing else, total silence-snap visual */
+#jumpscare-overlay.cut-black{ background:#000; opacity:1; transition:none; }
+#jumpscare-overlay.cut-black svg{ opacity:0; transition:opacity 0.01s; }
+
+/* the jolt: a single violent shake punch applied to the whole app frame on impact frame */
+#app.jolt{ animation: appJolt 0.55s cubic-bezier(.36,.07,.19,.97); }
+@keyframes appJolt{
+  0%{ transform:translate(0,0) scale(1); }
+  6%{ transform:translate(-14px,8px) scale(1.02); }
+  14%{ transform:translate(11px,-9px) scale(1.015); }
+  22%{ transform:translate(-9px,6px) scale(1.01); }
+  32%{ transform:translate(7px,-5px) scale(1.005); }
+  44%{ transform:translate(-5px,3px) scale(1.0); }
+  58%{ transform:translate(3px,-2px); }
+  75%{ transform:translate(-1px,1px); }
+  100%{ transform:translate(0,0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce){
+  *{ animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important; }
+}
+
+/* responsive narrowing */
+@media (max-width:480px){
+  .hud-stopname{ font-size:11px; }
+  .action-btn{ font-size:9px; padding:12px 2px; }
+  .title-logo{ font-size:46px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ TITLE SCREEN ============ -->
+  <section id="screen-title" class="screen active">
+    <div class="title-fog"></div>
+    <div class="title-wrap">
+      <div class="title-route">ROUTE 13 — LAST SERVICE</div>
+      <h1 class="title-logo">MIDNIGHT<span>BUS</span></h1>
+      <div class="title-sub">something boards at every stop.</div>
+      <div class="title-menu">
+        <button class="menu-btn" id="btn-continue" hidden>CONTINUE</button>
+        <button class="menu-btn" id="btn-newgame">NEW JOURNEY</button>
+        <button class="menu-btn" id="btn-achievements">COMMENDATIONS</button>
+        <button class="menu-btn" id="btn-howto">HOW TO RIDE</button>
+        <button class="menu-btn ghost" id="btn-wipe">ERASE TICKET DATA</button>
+      </div>
+      <div class="title-foot">sound recommended · best experienced alone</div>
+    </div>
+  </section>
+
+  <!-- ============ ERASE CONFIRM MODAL ============ -->
+  <section id="screen-erase-confirm" class="screen modal-screen">
+    <div class="modal-card">
+      <h2>ERASE TICKET DATA</h2>
+      <div class="modal-body">
+        <p>This will permanently erase all saved progress, every commendation earned, and your record of passengers met. This cannot be undone.</p>
+        <p>Are you certain?</p>
+      </div>
+      <button class="menu-btn" id="btn-erase-confirm-yes" style="border-color:var(--wrong-bright);">YES — ERASE EVERYTHING</button>
+      <button class="menu-btn ghost" id="btn-erase-confirm-no">CANCEL</button>
+    </div>
+  </section>
+
+  <!-- ============ HOW TO PLAY ============ -->
+  <section id="screen-howto" class="screen modal-screen">
+    <div class="modal-card">
+      <h2>HOW TO RIDE</h2>
+      <div class="modal-body">
+        <p>You are the night conductor of Route 13. At every stop, a passenger boards. Most are ordinary, tired, human.</p>
+        <p>Some are not.</p>
+        <p><strong>OBSERVE</strong> the passenger — their face, hands, the way they sit. Look closely; spend your attention.</p>
+        <p><strong>CHECK TICKET</strong> when something feels wrong, to inspect them further.</p>
+        <p><strong>LET RIDE</strong> if you believe they're human. <strong>ACCUSE</strong> if you believe they are not.</p>
+        <p>Accuse a human, and your sanity suffers for the cruelty. Let an inhuman thing ride, and it may take more than your sanity.</p>
+        <p>Your sanity erodes across the night regardless. Reach zero, and the bus stops believing you're the conductor at all.</p>
+        <p>Survive to the last stop, or don't. The bus remembers either way.</p>
+      </div>
+      <button class="menu-btn" id="btn-howto-close">UNDERSTOOD</button>
+    </div>
+  </section>
+
+  <!-- ============ ACHIEVEMENTS ============ -->
+  <section id="screen-achievements" class="screen modal-screen">
+    <div class="modal-card wide">
+      <h2>COMMENDATIONS</h2>
+      <div class="ach-progress" id="ach-progress-text"></div>
+      <div class="modal-body" id="achievements-list"></div>
+      <button class="menu-btn" id="btn-ach-close">CLOSE</button>
+    </div>
+  </section>
+
+  <!-- ============ MAIN GAME SCREEN ============ -->
+  <section id="screen-game" class="screen">
+
+    <!-- status bar -->
+    <header id="hud">
+      <div class="hud-block">
+        <div class="hud-label">ROUTE</div>
+        <div class="hud-value" id="hud-route">13</div>
+      </div>
+      <div class="hud-block grow">
+        <div class="hud-label">STOP <span id="hud-stop-num">1</span> / <span id="hud-stop-total">20</span></div>
+        <div class="hud-stopname" id="hud-stop-name">DEPOT — PINE & 9TH</div>
+      </div>
+      <div class="hud-block">
+        <div class="hud-label">SANITY</div>
+        <div class="sanity-meter" id="sanity-meter" role="img" aria-label="sanity meter">
+          <div class="sanity-fill" id="sanity-fill"></div>
+        </div>
+      </div>
+      <button class="hud-pause" id="btn-pause" aria-label="Pause menu">❙❙</button>
+    </header>
+
+    <!-- bus interior viewport -->
+    <div id="bus-viewport">
+      <svg id="bus-svg" viewBox="0 0 800 480" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="gradFloor" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#1c1610"/>
+            <stop offset="100%" stop-color="#0a0807"/>
+          </linearGradient>
+          <linearGradient id="gradCeil" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#2c2620"/>
+            <stop offset="100%" stop-color="#15120e"/>
+          </linearGradient>
+          <radialGradient id="gradLight" cx="50%" cy="0%" r="80%">
+            <stop offset="0%" stop-color="#c9914e" stop-opacity="0.55"/>
+            <stop offset="60%" stop-color="#c9914e" stop-opacity="0.12"/>
+            <stop offset="100%" stop-color="#c9914e" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="gradWindowNight" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#0c1420"/>
+            <stop offset="100%" stop-color="#060a10"/>
+          </linearGradient>
+        </defs>
+
+        <!-- perspective corridor -->
+        <rect x="0" y="0" width="800" height="480" fill="#08070a"/>
+        <polygon points="0,0 800,0 560,140 240,140" fill="url(#gradCeil)"/>
+        <polygon points="0,480 800,480 560,340 240,340" fill="url(#gradFloor)"/>
+        <polygon points="0,0 0,480 240,340 240,140" fill="#100d0a"/>
+        <polygon points="800,0 800,480 560,340 560,140" fill="#100d0a"/>
+
+        <!-- aisle floor lines -->
+        <g id="aisle-lines" opacity="0.5" stroke="#3a3024" stroke-width="2">
+          <line x1="320" y1="480" x2="350" y2="140"/>
+          <line x1="480" y1="480" x2="450" y2="140"/>
+        </g>
+
+        <!-- ceiling light strip -->
+        <rect id="ceiling-light" x="330" y="20" width="140" height="14" rx="6" fill="#fff7e6"/>
+        <ellipse cx="400" cy="40" rx="260" ry="160" fill="url(#gradLight)"/>
+
+        <!-- window row left -->
+        <g id="windows-left"></g>
+        <!-- window row right -->
+        <g id="windows-right"></g>
+
+        <!-- seat rows (filled by JS, silhouettes of past-passengers / empty) -->
+        <g id="seat-rows-back"></g>
+
+        <!-- passenger stage group -->
+        <g id="passenger-stage" transform="translate(400,300)"></g>
+
+        <!-- front seat rows (foreground, framing) -->
+        <g id="seat-rows-front"></g>
+
+        <!-- driver silhouette far back, barely visible -->
+        <g id="driver-silhouette" opacity="0.35">
+          <rect x="372" y="60" width="56" height="70" rx="8" fill="#050505"/>
+          <circle cx="400" cy="78" r="14" fill="#050505"/>
+        </g>
+
+        <!-- flicker shadow bars sweeping over scene -->
+        <rect id="flicker-bar" x="0" y="0" width="800" height="480" fill="#000" opacity="0"/>
+      </svg>
+
+      <div id="vhs-tracking"></div>
+      <div id="static-burst"></div>
+    </div>
+
+    <!-- narrative / dialogue ticker -->
+    <div id="narrative-box">
+      <div id="narrative-text"></div>
+    </div>
+
+    <!-- action panel -->
+    <footer id="action-panel">
+      <button class="action-btn observe" id="btn-observe">
+        <span class="action-icon">👁</span><span>OBSERVE</span>
+      </button>
+      <button class="action-btn ticket" id="btn-ticket">
+        <span class="action-icon">🎫</span><span>CHECK TICKET</span>
+      </button>
+      <button class="action-btn ride" id="btn-letride">
+        <span class="action-icon">✓</span><span>LET RIDE</span>
+      </button>
+      <button class="action-btn accuse" id="btn-accuse">
+        <span class="action-icon">✕</span><span>ACCUSE</span>
+      </button>
+    </footer>
+
+    <!-- clue panel (slides up over action panel when observing) -->
+    <div id="clue-panel">
+      <div id="clue-list"></div>
+      <button class="menu-btn small" id="btn-clue-close">CLOSE</button>
+    </div>
+
+  </section>
+
+  <!-- ============ PAUSE MENU ============ -->
+  <section id="screen-pause" class="screen modal-screen">
+    <div class="modal-card">
+      <h2>THE LINE IS HOLDING</h2>
+      <div class="modal-body" id="pause-stats"></div>
+      <button class="menu-btn" id="btn-resume">RESUME</button>
+      <button class="menu-btn" id="btn-pause-save">SAVE &amp; QUIT TO TITLE</button>
+    </div>
+  </section>
+
+  <!-- ============ ENDING SCREEN ============ -->
+  <section id="screen-ending" class="screen">
+    <div class="ending-wrap">
+      <div class="ending-eyebrow" id="ending-eyebrow">TERMINUS</div>
+      <h1 class="ending-title" id="ending-title"></h1>
+      <p class="ending-text" id="ending-text"></p>
+      <div class="ending-stats" id="ending-stats"></div>
+      <div class="ending-unlocks" id="ending-unlocks"></div>
+      <div class="title-menu">
+        <button class="menu-btn" id="btn-ending-again">RIDE AGAIN</button>
+        <button class="menu-btn ghost" id="btn-ending-title">RETURN TO TITLE</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="grain"></div>
+  <div id="vignette"></div>
+  <div id="flash-overlay"></div>
+  <div id="jumpscare-overlay">
+    <svg id="jumpscare-face" viewBox="0 0 300 300" width="60%"></svg>
+  </div>
+
+  <!-- toast for achievements -->
+  <div id="toast-container"></div>
+
+</div>
+
+<script>
+'use strict';
+
+/* ============================================================
+   AUDIO ENGINE — fully procedural, no external assets.
+   Built on WebAudio: oscillators, noise buffers, filters.
+   ============================================================ */
+const Audio_ = (function(){
+  let ctx = null;
+  let master = null;
+  let ambientNodes = [];
+  let engineHum = null;
+  let started = false;
+  let muted = false;
+
+  function ensureCtx(){
+    if(!ctx){
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain();
+      master.gain.value = 0.7;
+      master.connect(ctx.destination);
+    }
+    if(ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  }
+
+  function noiseBuffer(duration=2){
+    const c = ensureCtx();
+    const buf = c.createBuffer(1, c.sampleRate*duration, c.sampleRate);
+    const data = buf.getChannelData(0);
+    for(let i=0;i<data.length;i++) data[i] = Math.random()*2-1;
+    return buf;
+  }
+
+  // ---- Bus engine hum (continuous low rumble + filtered noise) ----
+  function startEngineHum(){
+    if(engineHum) return;
+    const c = ensureCtx();
+    const g = c.createGain(); g.gain.value = 0.0;
+    g.connect(master);
+
+    const osc1 = c.createOscillator();
+    osc1.type='sawtooth'; osc1.frequency.value = 52;
+    const osc2 = c.createOscillator();
+    osc2.type='sine'; osc2.frequency.value = 78;
+    const lp = c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value = 220;
+    osc1.connect(lp); osc2.connect(lp); lp.connect(g);
+
+    const noiseSrc = c.createBufferSource();
+    noiseSrc.buffer = noiseBuffer(4); noiseSrc.loop = true;
+    const noiseFilter = c.createBiquadFilter();
+    noiseFilter.type='lowpass'; noiseFilter.frequency.value=400;
+    const noiseGain = c.createGain(); noiseGain.gain.value = 0.025;
+    noiseSrc.connect(noiseFilter); noiseFilter.connect(noiseGain); noiseGain.connect(master);
+
+    osc1.start(); osc2.start(); noiseSrc.start();
+    g.gain.linearRampToValueAtTime(0.045, c.currentTime + 2.5);
+
+    // slow random wobble for unease
+    function wobble(){
+      if(!engineHum) return;
+      const t = c.currentTime;
+      osc1.frequency.linearRampToValueAtTime(48 + Math.random()*10, t+3);
+      osc2.frequency.linearRampToValueAtTime(72 + Math.random()*14, t+3);
+      setTimeout(wobble, 3000);
+    }
+    wobble();
+
+    engineHum = { g, osc1, osc2, noiseSrc };
+  }
+  function stopEngineHum(){
+    if(!engineHum) return;
+    const c = ensureCtx();
+    const { g, osc1, osc2, noiseSrc } = engineHum;
+    g.gain.linearRampToValueAtTime(0, c.currentTime+1);
+    setTimeout(()=>{ try{osc1.stop(); osc2.stop(); noiseSrc.stop();}catch(e){} }, 1100);
+    engineHum = null;
+  }
+
+  // ---- Ambient rain — the primary bed. Built from four layers so it reads as
+  //      real weather rather than abstract noise:
+  //        1) steady broadband "wash" (the constant body of rain)
+  //        2) randomized droplet ticks against glass (texture, makes it feel alive)
+  //        3) a very low, warm rumble underneath (comfort — like being safely indoors)
+  //        4) a near-subliminal undertone, tuned consonant at rest — this is what curdles
+  //           as dread rises (see setDreadLevel), so the comfort and the wrongness are
+  //           genuinely the same sound rather than two sounds stacked on top of each other.
+  //      A slow, irregular swell is applied to the wash so it never sits perfectly still,
+  //      the way real rain never quite does — that tiny unsteadiness is where the unease lives.
+  let rainNode=null;
+  function startRain(){
+    if(rainNode) return;
+    const c = ensureCtx();
+    const bus = c.createGain(); bus.gain.value = 0; bus.connect(master);
+
+    // 1) steady wash — broadband noise, gently rolled off so it's soft rather than hissy
+    const washSrc = c.createBufferSource();
+    washSrc.buffer = noiseBuffer(6); washSrc.loop = true;
+    const washLP = c.createBiquadFilter(); washLP.type='lowpass'; washLP.frequency.value = 3400;
+    const washHP = c.createBiquadFilter(); washHP.type='highpass'; washHP.frequency.value = 320;
+    const washGain = c.createGain(); washGain.gain.value = 0.05;
+    washSrc.connect(washHP); washHP.connect(washLP); washLP.connect(washGain); washGain.connect(bus);
+    washSrc.start();
+
+    // 2) warm rumble underneath — soft low body, the "safe indoors" comfort layer
+    const rumbleSrc = c.createBufferSource();
+    rumbleSrc.buffer = noiseBuffer(6); rumbleSrc.loop = true;
+    const rumbleLP = c.createBiquadFilter(); rumbleLP.type='lowpass'; rumbleLP.frequency.value = 180;
+    const rumbleGain = c.createGain(); rumbleGain.gain.value = 0.045;
+    rumbleSrc.connect(rumbleLP); rumbleLP.connect(rumbleGain); rumbleGain.connect(bus);
+    rumbleSrc.start();
+
+    // 3) droplet ticks — short filtered clicks at randomized intervals, panned for width
+    let dropletsActive = true;
+    function scheduleDroplet(){
+      if(!dropletsActive) return;
+      const t = c.currentTime;
+      const src = c.createBufferSource();
+      src.buffer = noiseBuffer(0.06);
+      const bp = c.createBiquadFilter(); bp.type='bandpass';
+      bp.frequency.value = 2200 + Math.random()*2600;
+      bp.Q.value = 3 + Math.random()*3;
+      const g = c.createGain();
+      const vol = 0.02 + Math.random()*0.035;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t+0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t+0.05+Math.random()*0.04);
+      src.connect(bp);
+      if(c.createStereoPanner){
+        const pan = c.createStereoPanner(); pan.pan.value = (Math.random()*2-1)*0.8;
+        bp.connect(pan); pan.connect(g);
+      } else {
+        bp.connect(g);
+      }
+      g.connect(bus);
+      src.start(t); src.stop(t+0.12);
+      // irregular timing: clusters and gaps, like real rain rather than a metronome
+      const next = 18 + Math.random()*70;
+      setTimeout(scheduleDroplet, next);
+    }
+    scheduleDroplet();
+
+    // 4) subliminal undertone — sits quiet and consonant (a calm low fifth) at rest;
+    //    setDreadLevel detunes it sharply as sanity falls, so the same held note
+    //    slides from soothing into faintly sour without ever becoming a separate sound.
+    const underOsc = c.createOscillator(); underOsc.type='sine'; underOsc.frequency.value = 110;
+    const underLP = c.createBiquadFilter(); underLP.type='lowpass'; underLP.frequency.value = 300;
+    const underGain = c.createGain(); underGain.gain.value = 0.0;
+    underOsc.connect(underLP); underLP.connect(underGain); underGain.connect(bus);
+    underOsc.start();
+    underGain.gain.linearRampToValueAtTime(0.018, c.currentTime+4);
+
+    // slow irregular swell on the wash — rain that breathes, never perfectly steady
+    function swell(){
+      if(!rainNode) return;
+      const t = c.currentTime;
+      washGain.gain.linearRampToValueAtTime(0.035 + Math.random()*0.04, t+4+Math.random()*3);
+      setTimeout(swell, 4000+Math.random()*3000);
+    }
+    swell();
+
+    bus.gain.linearRampToValueAtTime(1, c.currentTime+3);
+    rainNode = {
+      bus, washSrc, rumbleSrc, washLP, rumbleGain, underOsc, underGain,
+      stopDroplets:()=>{ dropletsActive=false; }
+    };
+  }
+  function stopRain(){
+    if(!rainNode) return;
+    const c = ensureCtx();
+    rainNode.stopDroplets();
+    rainNode.bus.gain.linearRampToValueAtTime(0, c.currentTime+1);
+    setTimeout(()=>{ try{rainNode.washSrc.stop(); rainNode.rumbleSrc.stop(); rainNode.underOsc.stop();}catch(e){} }, 1100);
+    rainNode=null;
+  }
+
+  // ---- one-shot SFX ----
+  function tone(freq, dur, type='sine', vol=0.2, freqEnd=null, delay=0){
+    const c = ensureCtx();
+    const t0 = c.currentTime + delay;
+    const osc = c.createOscillator(); osc.type=type; osc.frequency.value=freq;
+    const g = c.createGain(); g.gain.value=0;
+    osc.connect(g); g.connect(master);
+    if(freqEnd) osc.frequency.linearRampToValueAtTime(freqEnd, t0+dur);
+    g.gain.linearRampToValueAtTime(vol, t0+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0+dur);
+    osc.start(t0); osc.stop(t0+dur+0.05);
+  }
+  function noiseHit(dur=0.3, vol=0.3, filterFreq=1200){
+    const c = ensureCtx();
+    const src = c.createBufferSource(); src.buffer = noiseBuffer(dur+0.1);
+    const f = c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=filterFreq;
+    const g = c.createGain(); g.gain.value=vol;
+    src.connect(f); f.connect(g); g.connect(master);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime+dur);
+    src.start(); src.stop(c.currentTime+dur+0.1);
+  }
+
+  function sfxDing(){ tone(1480,0.5,'sine',0.18); tone(1110,0.7,'sine',0.12,null,0.08); }
+  function sfxDoorOpen(){ noiseHit(0.6,0.25,500); tone(180,0.6,'sawtooth',0.08,90); }
+  function sfxDoorClose(){ noiseHit(0.18,0.3,300); tone(120,0.25,'square',0.15,60); }
+  function sfxCorrect(){ tone(660,0.18,'sine',0.2); tone(880,0.22,'sine',0.18,null,0.1); }
+  function sfxWrong(){ tone(180,0.5,'sawtooth',0.22,80); noiseHit(0.4,0.2,250); }
+  function sfxHeartbeat(){
+    tone(60,0.18,'sine',0.3); tone(55,0.18,'sine',0.22,null,0.22);
+  }
+  function sfxWhisper(){
+    const c = ensureCtx();
+    const src = c.createBufferSource(); src.buffer = noiseBuffer(0.9);
+    const f = c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=2200; f.Q.value=4;
+    const g = c.createGain(); g.gain.value=0.0;
+    src.connect(f); f.connect(g); g.connect(master);
+    g.gain.linearRampToValueAtTime(0.08, c.currentTime+0.1);
+    g.gain.linearRampToValueAtTime(0, c.currentTime+0.85);
+    src.start(); src.stop(c.currentTime+0.9);
+  }
+  function sfxStatic(){ noiseHit(0.5,0.35,2500); }
+  function sfxScream(){
+    const c = ensureCtx();
+    const osc = c.createOscillator(); osc.type='sawtooth';
+    osc.frequency.setValueAtTime(300, c.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(900, c.currentTime+0.15);
+    osc.frequency.exponentialRampToValueAtTime(120, c.currentTime+0.9);
+    const g = c.createGain(); g.gain.value=0.0001;
+    g.gain.exponentialRampToValueAtTime(0.3, c.currentTime+0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime+1.0);
+    osc.connect(g); g.connect(master);
+    osc.start(); osc.stop(c.currentTime+1.05);
+    noiseHit(0.9,0.25,1800);
+  }
+  function sfxPageTurn(){ noiseHit(0.25,0.12,3000); }
+  function sfxAchievement(){ tone(523,0.15,'sine',0.15); tone(659,0.15,'sine',0.15,null,0.12); tone(784,0.3,'sine',0.18,null,0.24); }
+  function sfxClock(){ tone(900,0.04,'square',0.05); }
+
+  // ---- JUMPSCARE STING — layered sub-bass slam + distorted scream + harsh noise wall ----
+  function sfxJumpscareSting(){
+    const c = ensureCtx();
+    const t0 = c.currentTime;
+
+    // 1) sub-bass slam — felt more than heard, hits hard and instant
+    const sub = c.createOscillator(); sub.type='sine'; sub.frequency.setValueAtTime(140,t0);
+    sub.frequency.exponentialRampToValueAtTime(28, t0+0.5);
+    const subGain = c.createGain(); subGain.gain.setValueAtTime(0.0001,t0);
+    subGain.gain.exponentialRampToValueAtTime(0.9, t0+0.015);
+    subGain.gain.exponentialRampToValueAtTime(0.0001, t0+0.65);
+    sub.connect(subGain); subGain.connect(master);
+    sub.start(t0); sub.stop(t0+0.7);
+
+    // 2) distorted shriek stack — three dissonant detuned saws driven into a waveshaper
+    const shaper = c.createWaveShaper();
+    const curve = new Float32Array(256);
+    for(let i=0;i<256;i++){ const x=i/128-1; curve[i] = Math.tanh(x*6); }
+    shaper.curve = curve; shaper.oversample='4x';
+    const shriekGain = c.createGain(); shriekGain.gain.setValueAtTime(0.0001,t0);
+    shriekGain.gain.exponentialRampToValueAtTime(0.42, t0+0.04);
+    shriekGain.gain.exponentialRampToValueAtTime(0.0001, t0+1.1);
+    shaper.connect(shriekGain); shriekGain.connect(master);
+    [620, 660, 705].forEach((f,i)=>{
+      const o = c.createOscillator(); o.type='sawtooth';
+      o.frequency.setValueAtTime(f, t0);
+      o.frequency.exponentialRampToValueAtTime(f*2.6, t0+0.18);
+      o.frequency.exponentialRampToValueAtTime(f*0.5, t0+1.0);
+      o.connect(shaper);
+      o.start(t0+i*0.01); o.stop(t0+1.15);
+    });
+
+    // 3) harsh broadband noise wall — the "crash"
+    const noiseSrc = c.createBufferSource(); noiseSrc.buffer = noiseBuffer(0.9);
+    const hp = c.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=200;
+    const noiseGain = c.createGain(); noiseGain.gain.setValueAtTime(0.0001,t0);
+    noiseGain.gain.exponentialRampToValueAtTime(0.55, t0+0.012);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, t0+0.5);
+    noiseSrc.connect(hp); hp.connect(noiseGain); noiseGain.connect(master);
+    noiseSrc.start(t0); noiseSrc.stop(t0+0.95);
+
+    // 4) metallic ring-out tail — dissonant bell-like decay that lingers after the hit
+    [233, 277, 311].forEach((f,i)=>{
+      const o = c.createOscillator(); o.type='triangle'; o.frequency.value=f;
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t0+0.05);
+      g.gain.linearRampToValueAtTime(0.12, t0+0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0+2.2+i*0.3);
+      o.connect(g); g.connect(master);
+      o.start(t0+0.05); o.stop(t0+2.6);
+    });
+  }
+
+  // ---- DREAD DRONE — sanity-reactive sub-bass unease layer, grows as sanity falls ----
+  let dreadDrone = null;
+  function startDreadDrone(){
+    if(dreadDrone) return;
+    const c = ensureCtx();
+    const g = c.createGain(); g.gain.value = 0.0;
+    g.connect(master);
+    const o1 = c.createOscillator(); o1.type='sine'; o1.frequency.value = 36;
+    const o2 = c.createOscillator(); o2.type='sine'; o2.frequency.value = 37.4; // slow beating dissonance
+    const lp = c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=90;
+    o1.connect(lp); o2.connect(lp); lp.connect(g);
+    o1.start(); o2.start();
+    dreadDrone = { g, o1, o2, level:0 };
+  }
+  function setDreadLevel(amount01){
+    const c = ensureCtx();
+    const level = Math.max(0, Math.min(1, amount01));
+    if(dreadDrone){
+      dreadDrone.level = level;
+      g_safeRamp(dreadDrone.g.gain, level * 0.14, c.currentTime+1.5);
+    }
+    // reach into the rain itself: as dread rises, the wash darkens and narrows
+    // (less open/airy, more close and smothering), the warm rumble below thins out,
+    // and the once-consonant undertone bends sharply out of tune — the comfort sound
+    // curdling in place rather than a second sound stacking on top of it.
+    if(rainNode){
+      g_safeRamp(rainNode.washLP.frequency, 3400 - level*2300, c.currentTime+2);
+      g_safeRamp(rainNode.rumbleGain.gain, Math.max(0.01, 0.045 - level*0.02), c.currentTime+2);
+      g_safeRamp(rainNode.underOsc.detune, level*55, c.currentTime+2.5);
+      g_safeRamp(rainNode.underGain.gain, 0.018 + level*0.01, c.currentTime+2);
+    }
+  }
+  function g_safeRamp(param, value, time){
+    try{ param.linearRampToValueAtTime(value, time); }catch(e){}
+  }
+  function stopDreadDrone(){
+    if(!dreadDrone) return;
+    const c = ensureCtx();
+    dreadDrone.g.gain.linearRampToValueAtTime(0, c.currentTime+1);
+    setTimeout(()=>{ try{dreadDrone.o1.stop(); dreadDrone.o2.stop();}catch(e){} }, 1100);
+    dreadDrone = null;
+  }
+
+  // ---- DISTANT STING — rare, sudden, far-off shriek that cuts through ambient silence ----
+  function sfxDistantSting(){
+    const c = ensureCtx();
+    const t0 = c.currentTime;
+    const o = c.createOscillator(); o.type='sawtooth';
+    o.frequency.setValueAtTime(1200, t0);
+    o.frequency.exponentialRampToValueAtTime(2400, t0+0.06);
+    o.frequency.exponentialRampToValueAtTime(400, t0+0.5);
+    const f = c.createBiquadFilter(); f.type='bandpass'; f.frequency.value=1800; f.Q.value=2;
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(0.14, t0+0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0+0.6);
+    o.connect(f); f.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0+0.65);
+  }
+
+  function setMuted(m){ muted=m; if(master) master.gain.value = m?0:0.7; }
+  function init(){ ensureCtx(); started=true; }
+
+  return {
+    init, startEngineHum, stopEngineHum, startRain, stopRain,
+    startDreadDrone, stopDreadDrone, setDreadLevel,
+    sfxDing, sfxDoorOpen, sfxDoorClose, sfxCorrect, sfxWrong, sfxHeartbeat,
+    sfxWhisper, sfxStatic, sfxScream, sfxPageTurn, sfxAchievement, sfxClock,
+    sfxJumpscareSting, sfxDistantSting,
+    setMuted, get ctxState(){ return ctx?ctx.state:'none'; }
+  };
+})();
+
+/* ============================================================
+   PASSENGER DATA — 50 unique entries.
+   isHuman:false => correct action is ACCUSE
+   isHuman:true  => correct action is LET RIDE
+   observe: 2 ambient lines shown on OBSERVE
+   ticket: 2 deeper clues shown on CHECK TICKET (one is the "tell")
+   svg: function returning inner SVG markup for the silhouette/portrait
+   ============================================================ */
+const PASSENGERS = [
+  // ---- HUMANS (decoys, ordinary but odd) ----
+  { id:1, name:"Tired Nurse", isHuman:true, threat:0,
+    observe:["Scrubs wrinkled, a hospital badge clipped upside down.","She smells like antiseptic and burnt coffee."],
+    ticket:["Her badge photo matches her face, just younger and less exhausted.","Sixteen-hour shift. She keeps checking a phone with a cracked, ordinary screen."],
+    flavor:"Just let me sit. Please. I just want to close my eyes for one stop." },
+  { id:2, name:"Old Man with Newspaper", isHuman:true, threat:0,
+    observe:["Reads a newspaper three days old, lips moving slightly with the words.","His cane taps the floor in a slow, even rhythm."],
+    ticket:["The newspaper's date is real — just old. He likes re-reading the obituaries, he says, to remember names.","His hands shake, ordinary tremor, ordinary age."],
+    flavor:"Don't mind me. I've ridden this route longer than you've been alive, conductor." },
+  { id:3, name:"Teenager with Headphones", isHuman:true, threat:0,
+    observe:["Headphones leak a thin thread of pop music. He doesn't look up.","A skateboard rests against his shin, stickers peeling."],
+    ticket:["His ticket stub has a doodle on the back, a clumsy cartoon dog.","He mouths along to a song you almost recognize."],
+    flavor:"Sorry — what? Oh. Yeah. Just riding to my cousin's." },
+  { id:4, name:"Woman Crying Quietly", isHuman:true, threat:0,
+    observe:["She holds a folded letter, ink smudged from handling.","Her makeup has run in two clean tracks down her cheeks."],
+    ticket:["The letter is a real breakup note, painfully ordinary, painfully sad.","Her grief sits the way grief sits in a person — heavy, unglamorous, unrehearsed."],
+    flavor:"I'm fine. Really. I just need a window seat tonight." },
+  { id:5, name:"Construction Worker", isHuman:true, threat:0,
+    observe:["Hi-vis vest, dust still pale on his boots, a thermos clutched like ballast.","He nods off almost immediately, chin to chest."],
+    ticket:["His hands are calloused in the asymmetric way real labor calloused hands.","His snore is unglamorous and slightly too loud. Completely human."],
+    flavor:"*snoring*" },
+  { id:6, name:"College Student, Cramming", isHuman:true, threat:0,
+    observe:["A laptop balanced on her knees, flashcards spilling onto the seat.","She mutters chemical formulas like a rosary."],
+    ticket:["Her flashcards have real, slightly wrong mnemonics on them.","Three energy drink cans roll near her feet, all empty, all mundane."],
+    flavor:"Sorry, is the light bothering you? I have a final at 8am, I swear I'm almost done." },
+  { id:7, name:"Off-Duty Bus Driver", isHuman:true, threat:0,
+    observe:["Wears the same uniform jacket as you, a different route number stitched on.","He studies the ceiling lights with professional disapproval."],
+    ticket:["He complains, accurately, about wiring problems on older buses like this one.","His union ID is real, worn soft at the corners from a real wallet."],
+    flavor:"You should get someone to look at that flicker. I'm just saying. Professional opinion." },
+  { id:8, name:"New Mother, Sleeping Infant", isHuman:true, threat:0,
+    observe:["She rocks a bundled infant with the automatic motion of total exhaustion.","Spit-up stains one shoulder of her cardigan, unremarked, unembarrassed."],
+    ticket:["The baby's breathing is small and even and warm against the cold window air.","She hasn't slept in what looks like days. Entirely, achingly human."],
+    flavor:"Shh, shh. Almost home, baby. Almost home." },
+  { id:9, name:"Drunk Man, Singing Softly", isHuman:true, threat:0,
+    observe:["He sings a half-remembered wedding song under his breath, off-key.","A flower, slightly crushed, is tucked behind one ear."],
+    ticket:["He just left a wedding reception. Lipstick mark on his cheek to prove it.","His drunkenness wavers and slurs unevenly, the way real drunkenness does."],
+    flavor:"Lovely couple. Lovely, lovely couple. Wish I could sing better for 'em." },
+  { id:10, name:"Quiet Priest", isHuman:true, threat:0,
+    observe:["Collar slightly too tight, prayer book worn soft at one particular page.","He watches the dark windows the way a man watches a long drive home."],
+    ticket:["The worn page is a real psalm, dog-eared from actual repeated grief.","His hands smell faintly of incense, ordinary, vocational, human."],
+    flavor:"Long night, conductor. They get longer the older I get." },
+
+  // ---- INHUMAN: physical wrongness ----
+  { id:11, name:"Man with No Reflection", isHuman:false, threat:2,
+    observe:["He sits very still, hands folded, smiling slightly too wide.","The dark window beside him shows the seat, the aisle, and an empty space where his face should be."],
+    ticket:["His breath doesn't fog the cold glass at all.","When you look at the window's reflection again, the seat is simply empty."],
+    flavor:"Lovely night for a ride, isn't it? I do so enjoy the view.",
+    accuseLine:"He doesn't argue. He simply isn't there anymore when you blink." },
+  { id:12, name:"Woman with Too Many Joints", isHuman:false, threat:3,
+    observe:["She folds her hands in her lap, fingers bending at an extra knuckle each.","Her neck rotates a few degrees further than a neck should, watching a fly."],
+    ticket:["Her elbow bends the wrong way for one half-second when she adjusts her bag.","She holds her ticket between fingers that fold fully backward to display it to you."],
+    flavor:"Is something wrong with my ticket? I can hold it however you'd like.",
+    accuseLine:"Something underneath her coat unfolds in a way coats were never meant to allow." },
+  { id:13, name:"Boy Who Doesn't Blink", isHuman:false, threat:2,
+    observe:["A child, perhaps ten, staring directly ahead. He has not blinked since boarding.","His mother is nowhere on the bus. He boarded alone, ticket already in hand."],
+    ticket:["His eyes are dry, glassy, faintly reflective like a cat's at night.","When the bus jolts, his head doesn't move with the motion at all."],
+    flavor:"I'm waiting for my stop. I know which one it is. I always know.",
+    accuseLine:"He tilts his head all the way around to look at you as you approach, smiling with too many teeth." },
+  { id:14, name:"Man with Stitched Mouth", isHuman:false, threat:3,
+    observe:["A thin black line crosses his lips, like an old scar, like thread.","He communicates only by tapping two fingers against his knee."],
+    ticket:["The stitches aren't scar tissue. They're fresh, dark thread, still slightly wet.","Beneath his collar, more thread is visible, holding something closed at the throat."],
+    flavor:"*taps fingers twice against his knee*",
+    accuseLine:"The thread snaps. What's underneath was never meant to speak in any language you know." },
+  { id:15, name:"Woman with Backward Knees", isHuman:false, threat:2,
+    observe:["Her long coat hides her legs, but her gait climbing the steps was wrong, hinged oddly.","She sits with her knees pointed in a direction that doesn't match her hips."],
+    ticket:["A draft from the door lifts the hem of her coat for a second too long.","Her shoes are on the correct feet. Everything above the ankle disagrees."],
+    flavor:"These seats are so cramped. I never can get comfortable on this route.",
+    accuseLine:"She rises in one motion, joints folding the wrong way entirely, and is simply gone by the time you look back." },
+  { id:16, name:"Faceless Commuter", isHuman:false, threat:3,
+    observe:["A business suit, briefcase, perfectly ordinary — above the collar, smooth, featureless skin.","No mouth, no eyes, yet it tilts toward you as though listening."],
+    ticket:["The ticket it hands you is blank, yet you find yourself certain of the destination anyway.","Up close, the smoothness isn't skin. It's closer to wax left too long in the sun."],
+    flavor:"(It says nothing. It has nothing to say with.)",
+    accuseLine:"A face begins to press outward from beneath the skin, like a hand pushing through cloth." },
+  { id:17, name:"The Drowned Passenger", isHuman:false, threat:3,
+    observe:["His clothes are soaked through, dripping steadily onto the floor though it isn't raining.","Pale, bloated fingers; a faint smell of riverbed and rust."],
+    ticket:["The puddle beneath his seat never grows and never dries. It simply is.","His ticket is bone dry despite everything else about him."],
+    flavor:"It's cold down there, you know. Colder than you'd think. I just want to get warm.",
+    accuseLine:"Water pours from his mouth in a sudden flood, and he is somehow already empty when it stops." },
+  { id:18, name:"Man with Borrowed Hands", isHuman:false, threat:2,
+    observe:["His hands don't match — different ages, different skin tones, stitched at the wrists.","He keeps them folded carefully, as though they don't quite belong to him."],
+    ticket:["One hand has a wedding ring grown into the finger. The other has a child's faded friendship bracelet.","He uses each hand for a different task, like he's still learning which does what."],
+    flavor:"I collect things. People leave so much behind, you know. Seemed a waste.",
+    accuseLine:"He holds up a third hand from inside his coat, offering it to you like a gift." },
+  { id:19, name:"Woman with Moth-Eaten Skin", isHuman:false, threat:2,
+    observe:["Small, perfect holes dot her arm, like fabric eaten by moths, lit faintly from within.","Dust, fine as flour, sifts from her sleeve when she moves."],
+    ticket:["Through one hole in her wrist, you can see straight to the seat behind her.","She is unbothered, almost proud, the way one might display old lace."],
+    flavor:"Don't worry, dear. I don't feel a thing anymore. Haven't in years.",
+    accuseLine:"She crumbles at the accusation, soft as ash, and the seat is left dusted white." },
+  { id:20, name:"The Many-Voiced Child", isHuman:false, threat:3,
+    observe:["A small girl in a yellow raincoat, humming a tune in three overlapping pitches at once.","Her mouth doesn't move quite in time with any of the three voices."],
+    ticket:["Listen closely: one voice is a child's, one is an old woman's, one is a man's, weeping.","Her ticket is signed in three different handwritings, stacked atop each other."],
+    flavor:"We just want to go home. We've wanted that for such a long time.",
+    accuseLine:"All three voices scream at once, and the raincoat collapses, empty, to the floor." },
+
+  // ---- INHUMAN: folklore / classic creatures ----
+  { id:21, name:"The Hitcher Without a Pulse", isHuman:false, threat:2,
+    observe:["He thumbed down the bus at an empty stop with no shelter, no streetlight.","His skin is cold to the eye somehow, a color skin shouldn't be."],
+    ticket:["His ticket has yesterday's date stamped on it.","He answers questions about his destination with an address that was demolished years ago."],
+    flavor:"Just need a ride home. It's not far. I know the way better than anyone.",
+    accuseLine:"He thanks you politely, then dissolves into the seat cushion like smoke through a screen door." },
+  { id:22, name:"Skin-Walker in a Cardigan", isHuman:false, threat:3,
+    observe:["She wears your aunt's face. You don't have an aunt who rides this route.","She greets you by a name only your family uses."],
+    ticket:["Her eyes don't match the warmth of the face wearing them — flat, animal, patient.","She knows details about you that the real woman she resembles couldn't possibly have shared."],
+    flavor:"Don't you recognize me, sweetheart? It's me. It's really me.",
+    accuseLine:"The borrowed face slides sideways like a mask coming loose, and what's beneath is patient, and hungry, and not sorry at all." },
+  { id:23, name:"The Banshee in Mourning Black", isHuman:false, threat:3,
+    observe:["Veiled entirely in black lace, she keens softly under her breath, a thin, climbing note.","No one else on the bus seems to hear her at all."],
+    ticket:["Her keening rises every time you glance at another passenger, like a private warning.","Beneath the veil, her face seems to shift between three women's features, none settling."],
+    flavor:"*a thin, wordless wail, rising and falling*",
+    accuseLine:"The keening becomes a scream that shatters every window on the bus at once, and then she is simply gone." },
+  { id:24, name:"The Changeling in a School Uniform", isHuman:false, threat:2,
+    observe:["A child sits primly, uniform pressed too perfectly, posture too adult for the age.","She answers a phone call from a parent who clearly believes she's already home in bed."],
+    ticket:["Her vocabulary slips, occasionally, into something far older and more formal than a child's.","Her school ID photo shows a slightly different face than the one in front of you."],
+    flavor:"Mother thinks I'm asleep already. Isn't that funny? Children are so easily fooled.",
+    accuseLine:"Her smile splits a fraction too wide, revealing rows of small, even, too-sharp teeth." },
+  { id:25, name:"The Wendigo's Hunger", isHuman:false, threat:3,
+    observe:["Impossibly thin, antlers of bone just visible beneath a wool cap he keeps adjusting.","He watches the other passengers with an attention that has nothing to do with conversation."],
+    ticket:["His coat doesn't fit any human frame; it hangs as though built for something larger, stranger, taller.","He whispers a hungry sort of prayer under his breath whenever a stop approaches."],
+    flavor:"So many of you. So warm. It's been a long winter, conductor.",
+    accuseLine:"He unfolds to twice his height, hat and coat tearing, and the cold that follows him fills the whole bus." },
+  { id:26, name:"La Llorona, Riding Alone", isHuman:false, threat:2,
+    observe:["A woman in a soaked white dress sobs quietly into a handkerchief that never seems to dry.","She keeps glancing at the empty seat beside her, as though someone should be there."],
+    ticket:["She asks every passenger, very softly, if they've seen her children.","Her sobbing intensifies into something with claws in it whenever a child boards the bus."],
+    flavor:"¿Han visto a mis hijos? Have you seen my children? I only need to know where they are.",
+    accuseLine:"Her sobbing becomes a wail that bends the overhead lights, and she dissolves into the water pooling beneath her seat." },
+  { id:27, name:"The Jersey Devil, Folded Small", isHuman:false, threat:2,
+    observe:["A hunched figure with a too-long neck tucked into a winter coat several sizes large.","Small, leathery wings are visible folded tight beneath the coat's shoulders."],
+    ticket:["His feet, when you glimpse them, end in cloven hooves rather than boots.","He bleats softly, almost apologetically, when the bus hits a pothole."],
+    flavor:"Pine Barrens look different from up here. Didn't think I'd ever see 'em from a bus seat.",
+    accuseLine:"The coat splits down the back as wings unfurl, and he is through the emergency window before you can blink." },
+  { id:28, name:"The Mothman's Quiet Warning", isHuman:false, threat:1,
+    observe:["Tall, gaunt, with eyes that catch the overhead light like a moth's in headlights.","He stares fixedly out the front windshield, never at any passenger."],
+    ticket:["He mutters a string of numbers and dates under his breath, none of which mean anything to you yet.","His coat conceals something folded along his spine, vast and dry, like old parchment wings."],
+    flavor:"Bridge. Watch the bridge. I'm only here to watch the bridge.",
+    accuseLine:"He doesn't resist. He simply says 'too late' and looks back out the window, and somehow that's worse." },
+  { id:29, name:"The Rougarou in Coveralls", isHuman:false, threat:3,
+    observe:["Coarse dark hair creeps from beneath his coverall cuffs, more than any man should have.","His nails have thickened into something closer to claws, badly trimmed to hide it."],
+    ticket:["A full moon, faint behind the bus's smudged window, seems to make him visibly restless.","He smells, faintly, of wet dog and the bayou, though the bus has never been near one."],
+    flavor:"Don't mind the smell. Long day on the boat. Long day, that's all.",
+    accuseLine:"The coveralls tear at the seams as something far less patient than a man stands up in his place." },
+  { id:30, name:"The Tooth Fairy's True Form", isHuman:false, threat:2,
+    observe:["Small, papery, and ancient, she counts a jar of yellowed teeth in her lap like coins.","Her smile reveals a complete, gleaming, unnaturally young set of human teeth."],
+    ticket:["The jar's label is a child's handwriting: 'for the fairy, lost under my pillow, 1962.'","She offers you a coin in exchange for nothing in particular and watches to see if you'll bite."],
+    flavor:"They're so precious when they're young, you know. The teeth keep so much better than the rest of them.",
+    accuseLine:"She empties the jar into her mouth all at once and is smiling, impossibly, with all of them." },
+
+  // ---- INHUMAN: psychological / cosmic / liminal ----
+  { id:31, name:"The Man Who Knows Your Name", isHuman:false, threat:2,
+    observe:["He greets you by your full name, including a middle name you've never told anyone on this route.","He's never boarded before. You'd remember a face like that."],
+    ticket:["He recites, calmly, the address you grew up at, accurate down to a porch light that burned out years ago.","His ticket is stamped with your name in the destination field instead of a stop."],
+    flavor:"It's good to see you again. You don't remember the other times, do you. That's alright. That's by design.",
+    accuseLine:"He simply says 'we'll try again next week' and steps off at a stop that doesn't exist on your route." },
+  { id:32, name:"Your Own Reflection, Boarding", isHuman:false, threat:3,
+    observe:["He wears your uniform, your face, your exact posture, and takes a seat near the back.","He watches you the way you'd watch yourself in a mirror that's a half-second too slow."],
+    ticket:["His name tag reads your name. His ticket lists this bus's route number as his destination.","When you check your own reflection in the dark window, for a moment, your seat is the one that's empty."],
+    flavor:"Don't worry. Only one of us gets off at the depot tonight. Statistically.",
+    accuseLine:"He simply smiles with your own smile and says, 'we'll see,' as the bus presses on into the dark." },
+  { id:33, name:"The Static Woman", isHuman:false, threat:2,
+    observe:["Her edges blur and crackle faintly, like a television between channels.","She speaks in calm, complete sentences that arrive a half-second after her mouth stops moving."],
+    ticket:["Her ticket flickers between three different destinations if you look at it twice.","Touching her armrest fills your ears briefly with static and a voice that isn't hers."],
+    flavor:"...sig-nal's weak out here. You're coming through. Mostly.",
+    accuseLine:"She dissolves into white noise, and the bus radio, silent until now, screams to life with the same static." },
+  { id:34, name:"The Man Counting Backward", isHuman:false, threat:1,
+    observe:["He counts under his breath, steadily, backward from a number with too many digits.","He hasn't blinked since the count began, watching the door."],
+    ticket:["Each number he reaches corresponds, somehow, to a second of remaining time you can't quite verify.","He glances at you only when his count crosses a particularly low number, like he's marking your progress too."],
+    flavor:"...four thousand, four hundred and twelve... four hundred and eleven...",
+    accuseLine:"He stops counting entirely and simply looks at you, and you realize you have no idea what happens when he reaches zero." },
+  { id:35, name:"The Passenger from Tomorrow's Crash", isHuman:false, threat:2,
+    observe:["His clothes are scorched at the cuffs, smelling faintly of smoke that isn't here yet.","He keeps glancing at his watch and wincing, as though dreading a particular minute."],
+    ticket:["His ticket is stamped with tomorrow's date and a route number that gets retired after tonight, officially, due to 'an incident.'","He apologizes to no one in particular, quietly, over and over."],
+    flavor:"I'm sorry. I should have taken a different bus. I should have taken a different bus.",
+    accuseLine:"He thanks you, almost relieved, and steps off at the very next stop — one that, tomorrow's paper will say, the bus never reaches." },
+  { id:36, name:"The Thing Wearing a Conductor's Coat", isHuman:false, threat:3,
+    observe:["He wears a coat identical to yours, badge and all, and claims your shift ended an hour ago.","He insists, gently, that you take a seat and rest. You've earned it, he says."],
+    ticket:["His badge number is one digit off from yours, in a way that feels deliberate rather than careless.","He knows the route better than the manifest says anyone but you should."],
+    flavor:"You've done enough for tonight. Let someone else carry it for a while. Doesn't that sound nice?",
+    accuseLine:"He sets down a coat that was never quite a coat, and what unfolds from beneath it has worn many uniforms before yours." },
+  { id:37, name:"The Hollow Choir", isHuman:false, threat:2,
+    observe:["Three identical men in gray suits sit in a row, lips moving in perfect unison though no sound escapes.","They turn their heads to track you with the same exact angle, like a single creature split three ways."],
+    ticket:["All three tickets bear the same serial number, smudged as though printed from one source.","When one shifts in his seat, the other two mirror the motion a half-second later, like an echo catching up."],
+    flavor:"(All three mouths move together: 'we are only travelling.')",
+    accuseLine:"All three stand at once, voices finally arriving in a single overlapping word, and then there is only one suit, empty, folded on the seat." },
+  { id:38, name:"The Grief That Took a Seat", isHuman:false, threat:1,
+    observe:["A shape, vaguely human, sits wrapped in what looks like old funeral black, featureless and slumped.","It exhales a smell of lilies and dust whenever the bus brakes."],
+    ticket:["Its ticket lists a destination that matches a cemetery three towns over.","It doesn't ask for anything. It only waits, patiently, the way grief waits."],
+    flavor:"(It says nothing. It only sits, and somehow you feel heavier near it.)",
+    accuseLine:"It rises without protest and simply walks into the night when the doors open, leaving the seat colder than before." },
+  { id:39, name:"The Door That Learned to Wear a Face", isHuman:false, threat:3,
+    observe:["His proportions are subtly wrong, like something built from a description of a man rather than a man.","He stands instead of sitting, swaying gently with the bus's motion in a way that doesn't track with gravity."],
+    ticket:["His ticket is blank cardstock, the size and shape right, the printing simply absent.","When the bus doors open and close, his shape flickers, briefly, like a shadow cast by the door itself."],
+    flavor:"I only go where the doors go. It's simpler that way. You should try it.",
+    accuseLine:"He folds flat, impossibly, and slides out beneath the closing doors like a sheet of paper caught in a draft." },
+  { id:40, name:"The Thing That Isn't Late", isHuman:false, threat:2,
+    observe:["He checks a watch with no hands, satisfied each time, as though it always tells him exactly what he needs.","He boarded at a stop that wasn't on tonight's schedule at all."],
+    ticket:["He explains, reasonably, that he's never once been late, because he simply redefines what 'on time' means upon arrival.","His ticket's destination field reads, simply, 'Inevitable.'"],
+    flavor:"Don't worry about the schedule. I'm never late. I just decide, and then it's so.",
+    accuseLine:"He checks his handless watch once more, smiles, and says, 'ah — now,' and is gone before the word finishes." },
+
+  // ---- more humans (decoys, ordinary but with one odd thing) ----
+  { id:41, name:"Insomniac Insurance Adjuster", isHuman:true, threat:0,
+    observe:["He reviews claim photos on a tablet, narrating loss estimates to himself under his breath.","His tie is loosened, his eyes red-rimmed from screen glare, not anything stranger."],
+    ticket:["His badge and business card check out, mundane and slightly water-stained.","He complains about traffic adjusters with the specific bitterness of someone who does this for a living."],
+    flavor:"Three claims tonight. Three. People drive like maniacs in the rain." },
+  { id:42, name:"Street Musician, Guitar Case Open", isHuman:true, threat:0,
+    observe:["A battered guitar case rests across two seats, stickers from cities you've never visited.","He hums a melody, fingers idly fretting chords on his own knee."],
+    ticket:["A few crumpled bills and coins rattle in the case — real, ordinary busking money.","His calluses are guitarist's calluses, fingertip-specific, entirely explainable."],
+    flavor:"Slow night for tips. Slow night for everything, looks like." },
+  { id:43, name:"Pregnant Woman, Restless", isHuman:true, threat:0,
+    observe:["She shifts constantly, one hand pressed to her side, breathing through small discomforts.","She asks, politely, if you could turn the heat up just slightly."],
+    ticket:["A hospital intake form peeks from her bag, due date circled in ordinary pen.","Her discomfort tracks with completely mundane, completely human late-pregnancy aches."],
+    flavor:"Sorry — kicking again. He does that every time we hit a bump." },
+  { id:44, name:"Retired Veteran, Medals Pinned", isHuman:true, threat:0,
+    observe:["He sits at perfect attention, medals catching the flickering light, eyes fixed forward.","A faint tremor runs through his hands that he works hard to hide."],
+    ticket:["His discharge papers, folded soft from years of carrying, are entirely real.","He mentions a name, once, quietly — a friend lost long ago, in a tone that's painfully human."],
+    flavor:"Used to ride buses like this overseas. Different cargo. Same kind of quiet." },
+  { id:45, name:"Tourist with a Paper Map", isHuman:true, threat:0,
+    observe:["She squints at a paper map under her own phone's flashlight, clearly lost.","Her accent is foreign, friendly, a little embarrassed about the inconvenience."],
+    ticket:["Her passport, glimpsed briefly, is unremarkable and entirely valid.","She asks you, sincerely, if this route goes anywhere near a hostel she's circled in pen."],
+    flavor:"Sorry, sorry — is this the right bus? I think I'm meant to be going the other way." },
+  { id:46, name:"Chess Player, Pocket Set", isHuman:true, threat:0,
+    observe:["He plays both sides of a small magnetic chess set, muttering strategy to himself.","He occasionally laughs softly at his own mistakes."],
+    ticket:["The chess set is a real, cheap travel model, missing one pawn replaced by a button.","He's playing against a friend by memory, he explains, since their last game was interrupted."],
+    flavor:"Knight takes bishop. No — wait. I always fall for that one." },
+  { id:47, name:"Florist, Unsold Bouquets", isHuman:true, threat:0,
+    observe:["Buckets of unsold flowers crowd the floor near her seat, wilting slightly in the cold.","She picks dead petals off one by one, methodically, tiredly."],
+    ticket:["A receipt book and apron tag confirm an ordinary, unglamorous flower stall job.","The flowers smell real, slightly too sweet with the beginning of rot, entirely human commerce."],
+    flavor:"Wedding cancelled last minute. Don't ask. I just need to get these home before they're worthless." },
+  { id:48, name:"Night-Shift Janitor", isHuman:true, threat:0,
+    observe:["A mop bucket rattles gently between his feet, keys jingling at his belt with every bump.","He smells like bleach and floor wax, eyes heavy with the specific tiredness of repetitive labor."],
+    ticket:["His work badge for a downtown office building is real, laminate peeling at one corner.","He grumbles, very humanly, about a supervisor who never refills the supply closet."],
+    flavor:"Floor twelve again tonight. Always floor twelve. Someone up there's a slob." },
+  { id:49, name:"Anxious First-Time Father", isHuman:true, threat:0,
+    observe:["He clutches a small stuffed rabbit, practicing what looks like a speech under his breath.","He checks his phone every few seconds for a text that hasn't come yet."],
+    ticket:["A hospital wristband, his own, peeks from beneath his sleeve — visitor, not patient.","His rehearsed speech is a genuinely sweet, genuinely awkward thing meant for a newborn."],
+    flavor:"They said any minute now. Any minute. I should've left an hour ago." },
+  { id:50, name:"The Conductor's Old Friend", isHuman:true, threat:0,
+    observe:["A familiar face from years back, older now, surprised and pleased to see you working this route.","They ask about your life with the specific, slightly outdated knowledge of someone who lost touch."],
+    ticket:["Their stories check out against memories you actually have, details lining up imperfectly the way real memory does.","They get your old nickname slightly wrong, the way real old friends sometimes do."],
+    flavor:"No way — is that really you? It's been years. You look tired. Good tired, I mean. Working tired." },
+];
+
+/* small SVG generator for a generic seated silhouette portrait,
+   with per-passenger accent tweaks applied via CSS classes/colors */
+function passengerSilhouette(p, revealed){
+  const wrong = !p.isHuman;
+  const skinTone = wrong ? '#8a7d6a' : '#9c8262';
+  const accent = wrong ? '#7a2222' : '#3a352c';
+  return `
+    <g class="shake-inner">
+      <g class="passenger-figure">
+        <ellipse cx="0" cy="95" rx="78" ry="14" fill="#000" opacity="0.35"/>
+        <rect x="-46" y="10" width="92" height="92" rx="14" fill="#1c1813"/>
+        <rect x="-46" y="10" width="92" height="92" rx="14" fill="${accent}" opacity="0.18"/>
+        <circle cx="0" cy="-26" r="34" fill="${skinTone}"/>
+        <circle cx="0" cy="-26" r="34" fill="#000" opacity="${revealed && wrong ? 0.18 : 0.05}"/>
+        <rect x="-50" y="50" width="100" height="60" rx="10" fill="#26211b"/>
+        ${wrong && revealed ? '<circle cx="0" cy="-26" r="36" fill="none" stroke="#7a2222" stroke-width="1.5" opacity="0.6"/>' : ''}
+      </g>
+    </g>
+  `;
+}
+
+/* ============================================================
+   STOPS — 20 named stops across the route for flavor + pacing
+   ============================================================ */
+const STOP_NAMES = [
+  "DEPOT — PINE & 9TH","ELM CROSSING","ST. AGATHA HOSPITAL","RIVERBEND TERMINAL",
+  "OLD MILL ROAD","HOLLOW CREEK","FOG LANE JUNCTION","CHAPEL & VINE",
+  "NORTHGATE CEMETERY WALL","THE LONG OVERPASS","SALT FLATS HALT","BLACKWOOD MOTEL",
+  "QUIET ACRES","THE LEVEE ROAD","STATION NINE (CLOSED)","MIDNIGHT MARKET",
+  "WILLOW & ASH","THE LAST STREETLIGHT","UNMARKED STOP","ROUTE'S END — TERMINUS"
+];
+
+/* ============================================================
+   ACHIEVEMENTS
+   ============================================================ */
+const ACHIEVEMENTS = [
+  { id:'first_ride', icon:'🚌', name:'First Ride', desc:'Complete your first journey, however it ends.' },
+  { id:'perfect_route', icon:'🎯', name:'Perfect Conductor', desc:'Reach the terminus without a single wrong call.' },
+  { id:'paranoid', icon:'😨', name:'Trust No One', desc:'Accuse 10 passengers in a single run.' },
+  { id:'soft_touch', icon:'🤍', name:'Soft Touch', desc:'Let ride 10 passengers in a single run.' },
+  { id:'survivor', icon:'🌅', name:'Survivor', desc:'Reach the terminus with any sanity remaining.' },
+  { id:'unraveled', icon:'🌀', name:'Unraveled', desc:'Reach zero sanity.' },
+  { id:'taken', icon:'👤', name:'Taken', desc:'Let an inhuman passenger ride and pay for it.' },
+  { id:'cruelty', icon:'⚖️', name:'Wrongly Accused', desc:'Accuse five humans in a single run.' },
+  { id:'completionist_25', icon:'📖', name:'Familiar Faces', desc:'Encounter 25 unique passengers across all runs.' },
+  { id:'completionist_50', icon:'📚', name:'The Full Manifest', desc:'Encounter all 50 unique passengers across all runs.' },
+  { id:'no_tickets', icon:'🎫', name:'Gut Instinct', desc:'Finish a run without ever checking a single ticket.' },
+  { id:'ending_dawn', icon:'☀️', name:'Ending: Dawn Breaks', desc:'Reach the best possible ending.' },
+  { id:'ending_madness', icon:'🩸', name:'Ending: The Conductor Forgets', desc:'Lose your mind on Route 13.' },
+  { id:'ending_taken_final', icon:'🖤', name:'Ending: Aboard Forever', desc:'Be taken by something that boarded.' },
+  { id:'ending_solitary', icon:'🌫️', name:'Ending: The Empty Route', desc:'Survive, but utterly alone.' },
+  { id:'speedrun', icon:'⚡', name:'Quick Eye', desc:'Correctly judge a passenger using OBSERVE alone, no ticket check, three times in a row.' },
+  { id:'jumpscared', icon:'💀', name:'Wide Awake Now', desc:'Trigger a jumpscare event.' },
+  { id:'night_owl', icon:'🦉', name:'Night Owl', desc:'Play for at least 15 minutes in one sitting.' },
+];
+
+/* ============================================================
+   PSYCHOLOGICAL HORROR EVENTS — random ambient unease, fired
+   between stops. Pure atmosphere; some are red herrings.
+   ============================================================ */
+const PSYCH_EVENTS = [
+  { text:"The lights flicker. For a moment, the bus is fuller than it was — then empty seats again.", fx:'flicker' },
+  { text:"You count the passengers. The number is one higher than your manifest says it should be.", fx:'static' },
+  { text:"Something taps twice on the window from outside. There is nothing outside but dark and distance.", fx:'tap' },
+  { text:"You catch your own reflection in the door glass smiling when you are not.", fx:'flash' },
+  { text:"A child's laugh comes from the back of the bus. The back of the bus is empty.", fx:'whisper' },
+  { text:"The radio under your seat hisses awake for half a second, a voice saying your name, then silence.", fx:'static' },
+  { text:"You feel, very certainly, that someone is standing directly behind your shoulder. No one is.", fx:'shake' },
+  { text:"The temperature drops sharply for exactly the length of one breath.", fx:'flicker' },
+  { text:"The bus passes a stop that wasn't on tonight's manifest. No one boards. No one needed to.", fx:'none' },
+  { text:"You find a ticket stub in your pocket. The name printed on it is yours, dated tomorrow.", fx:'flash' },
+  { text:"Every window briefly shows daylight — a road you don't recognize — then night again.", fx:'flicker' },
+  { text:"The engine hum drops into a register that sounds, for a second, like breathing.", fx:'none' },
+  { text:"You realize you cannot remember boarding this bus yourself.", fx:'static' },
+  { text:"A passenger who already disembarked is listed as still aboard on your manifest.", fx:'none' },
+  { text:"The overhead light above the empty seat across from you swings, very slightly, as if just vacated.", fx:'shake' },
+  { text:"Your handwriting on tonight's manifest doesn't look quite like your own.", fx:'none' },
+  { text:"For one stop, every passenger aboard has the exact same face. Then they don't.", fx:'flash' },
+  { text:"You hear the bus doors open at a stop where you never actually stopped.", fx:'whisper' },
+  { text:"A cold hand brushes the back of your neck. When you turn, only the aisle, empty, waits.", fx:'shake' },
+  { text:"The driver up front hasn't moved in several stops. You decide, firmly, not to look again.", fx:'none' },
+  { text:"Something screams, once, very close to your ear — and is gone before you can even flinch fully.", fx:'sting' },
+  { text:"A face presses against the outside of the windshield for half a heartbeat, then isn't there.", fx:'sting' },
+  { text:"The silence breaks all at once, a single sound like a held breath finally let go right behind you.", fx:'sting' },
+  { text:"Every light on the bus dies at once. In the half-second of total dark, something is far too close.", fx:'sting' },
+];
+
+/* Sanity-low intrusive thought lines, layered into narrative at low sanity */
+const INTRUSIVE_THOUGHTS = [
+  "Maybe you've always been the only one driving this route.",
+  "What if the inhuman one already got off, and it was you.",
+  "You don't actually remember your own name right now. That's fine. That's normal. Isn't it.",
+  "The bus has been the same length of road for longer than you'd like to admit.",
+  "Nobody is coming to relieve your shift. There was never a shift change scheduled.",
+  "You've started to enjoy the accusing a little. That should probably worry you.",
+];
+
+/* ============================================================
+   GAME STATE
+   ============================================================ */
+const SAVE_KEY = 'midnightBus_save_v1';
+const META_KEY = 'midnightBus_meta_v1'; // achievements + lifetime stats, persists across runs
+
+const TOTAL_STOPS = 20;
+
+let state = null; // current run state
+let meta = null;   // persistent meta state
+
+function freshRunState(){
+  // build a shuffled passenger order for this run: 20 stops, 1 passenger each (terminus has none)
+  const pool = shuffle([...PASSENGERS]);
+  const order = pool.slice(0, TOTAL_STOPS - 1).map(p=>p.id);
+  return {
+    stopIndex: 0,           // 0-based, current stop about to occur
+    sanity: 100,
+    passengerOrder: order,
+    currentPassenger: null,
+    observed:false,
+    ticketChecked:false,
+    correctCount:0,
+    wrongCount:0,
+    accuseCount:0,
+    rideCount:0,
+    humanAccused:0,
+    inhumanRidden:0,
+    quickJudgeStreak:0,
+    startTime: Date.now(),
+    log: [],
+    ended:false,
+    pendingPsychEvent:false,
+  };
+}
+
+function freshMeta(){
+  return {
+    unlockedAchievements: {},
+    seenPassengers: {},
+    totalRuns:0,
+    bestRun:0,
+    playTimeMs:0,
+  };
+}
+
+function loadMeta(){
+  try{
+    const raw = localStorage.getItem(META_KEY);
+    meta = raw ? JSON.parse(raw) : freshMeta();
+    if(!meta.unlockedAchievements) meta.unlockedAchievements={};
+    if(!meta.seenPassengers) meta.seenPassengers={};
+  }catch(e){ meta = freshMeta(); }
+}
+function saveMeta(){
+  try{ localStorage.setItem(META_KEY, JSON.stringify(meta)); }catch(e){}
+}
+function saveRun(){
+  try{ localStorage.setItem(SAVE_KEY, JSON.stringify(state)); }catch(e){}
+}
+function loadRun(){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  }catch(e){ return null; }
+}
+function clearRunSave(){ try{ localStorage.removeItem(SAVE_KEY); }catch(e){} }
+function wipeAllData(){
+  try{ localStorage.removeItem(SAVE_KEY); localStorage.removeItem(META_KEY); }catch(e){}
+  meta = freshMeta();
+}
+
+function shuffle(arr){
+  const a = arr.slice();
+  for(let i=a.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+
+function getPassengerById(id){ return PASSENGERS.find(p=>p.id===id); }
+
+function unlockAchievement(id){
+  if(meta.unlockedAchievements[id]) return;
+  meta.unlockedAchievements[id] = Date.now();
+  saveMeta();
+  showAchievementToast(id);
+}
+
+function changeSanity(delta){
+  state.sanity = Math.max(0, Math.min(100, state.sanity + delta));
+  updateSanityUI();
+}
+
+/* ============================================================
+   SCREEN NAVIGATION
+   ============================================================ */
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s=>{
+    s.classList.remove('active','fade-in');
+  });
+  const el = document.getElementById(id);
+  el.classList.add('active','fade-in');
+}
+
+/* ============================================================
+   NARRATIVE TEXT TYPEWRITER
+   ============================================================ */
+let typeTimer=null;
+function setNarrative(html, opts={}){
+  const box = document.getElementById('narrative-text');
+  clearInterval(typeTimer);
+  box.innerHTML = '';
+  const full = html;
+  if(opts.instant){ box.innerHTML = full; return; }
+  // strip tags for typing length measure but type raw text simply (small HTML use is safe, minimal tags)
+  let i=0;
+  const plain = full;
+  function step(){
+    box.innerHTML = plain.slice(0, i) + '<span class="cursor">▌</span>';
+    i+=2;
+    if(i>plain.length){ clearInterval(typeTimer); box.innerHTML = plain; }
+  }
+  typeTimer = setInterval(step, 14);
+  step();
+}
+
+/* ============================================================
+   GAME START / RESUME
+   ============================================================ */
+function startNewRun(){
+  state = freshRunState();
+  clearRunSave();
+  Audio_.init();
+  Audio_.startEngineHum();
+  Audio_.startRain();
+  Audio_.startDreadDrone();
+  Audio_.setDreadLevel(0);
+  showScreen('screen-game');
+  updateHUD();
+  renderEmptyBusInterior();
+  setNarrative("The doors hiss shut behind you. Route 13, last service of the night. The depot lights shrink in the mirror. Somewhere out there, twenty stops wait. Not everyone who boards will be who they seem.");
+  setActionButtonsForState('idle');
+  setTimeout(()=>advanceToNextStop(), 2200);
+}
+
+function resumeRun(){
+  const saved = loadRun();
+  if(!saved) return startNewRun();
+  state = saved;
+  Audio_.init();
+  Audio_.startEngineHum();
+  Audio_.startRain();
+  Audio_.startDreadDrone();
+  Audio_.setDreadLevel(1 - state.sanity/100);
+  showScreen('screen-game');
+  updateHUD();
+  if(state.currentPassenger){
+    renderPassenger(getPassengerById(state.currentPassenger), state.observed, state.ticketChecked);
+    setNarrative(`You're back behind the wheel. The passenger in front of you is still waiting on your call.`, {instant:true});
+    setActionButtonsForState('encounter');
+  } else {
+    renderEmptyBusInterior();
+    setNarrative("The bus rolls on, same as you left it.", {instant:true});
+    setActionButtonsForState('idle');
+    setTimeout(()=>advanceToNextStop(), 1200);
+  }
+}
+
+/* ============================================================
+   STOP PROGRESSION
+   ============================================================ */
+function advanceToNextStop(){
+  state.stopIndex++;
+  updateHUD();
+
+  if(state.stopIndex >= TOTAL_STOPS){
+    return triggerEnding();
+  }
+
+  // occasional ambient psych event between stops (not on first or last few)
+  const eventChance = 0.35 + (1 - state.sanity/100) * 0.25; // up to 60% chance as sanity erodes
+  const doEvent = state.stopIndex>1 && state.stopIndex<TOTAL_STOPS-1 && Math.random() < eventChance;
+
+  Audio_.sfxDing();
+  const stopName = STOP_NAMES[state.stopIndex];
+  setNarrative(`<span class="speaker">STOP ${state.stopIndex+1}:</span> ${stopName}. The brakes sigh. Doors prepare to open.`);
+
+  setTimeout(()=>{
+    if(doEvent){
+      firePsychEvent(()=>boardNextPassenger());
+    } else {
+      boardNextPassenger();
+    }
+  }, 1600);
+}
+
+function firePsychEvent(callback){
+  const ev = PSYCH_EVENTS[Math.floor(Math.random()*PSYCH_EVENTS.length)];
+  applyFx(ev.fx);
+  setNarrative(`<span class="speaker">···</span> ${ev.text}`);
+  changeSanity(-2);
+  setTimeout(callback, 2600);
+}
+
+function applyFx(fx){
+  const flash = document.getElementById('flash-overlay');
+  const app = document.getElementById('app');
+  switch(fx){
+    case 'flicker': {
+      const bar = document.getElementById('flicker-bar');
+      let n=0;
+      const iv = setInterval(()=>{
+        bar.setAttribute('opacity', Math.random()*0.6);
+        n++; if(n>10){ clearInterval(iv); bar.setAttribute('opacity',0); }
+      }, 90);
+      break;
+    }
+    case 'static':
+      document.getElementById('static-burst').classList.add('static-active');
+      Audio_.sfxStatic();
+      setTimeout(()=>document.getElementById('static-burst').classList.remove('static-active'), 800);
+      break;
+    case 'flash':
+      flash.classList.remove('flash-active'); void flash.offsetWidth; flash.classList.add('flash-active');
+      Audio_.sfxWhisper();
+      break;
+    case 'whisper':
+      Audio_.sfxWhisper();
+      break;
+    case 'tap':
+      Audio_.sfxClock();
+      setTimeout(()=>Audio_.sfxClock(),260);
+      break;
+    case 'shake': {
+      const bv = document.getElementById('bus-viewport');
+      bv.classList.remove('viewport-shake'); void bv.offsetWidth; bv.classList.add('viewport-shake');
+      Audio_.sfxHeartbeat();
+      break;
+    }
+    case 'sting': {
+      // a sudden, sharp jolt with no visible cause — pure dread, no full jumpscare payload
+      flash.classList.remove('flash-active'); void flash.offsetWidth; flash.classList.add('flash-active');
+      app.classList.remove('jolt'); void app.offsetWidth; app.classList.add('jolt');
+      Audio_.sfxDistantSting();
+      break;
+    }
+    default: break;
+  }
+}
+
+function boardNextPassenger(){
+  const idx = state.stopIndex - 1; // passengerOrder is for stops 1..TOTAL_STOPS-1 (0-indexed array)
+  if(idx >= state.passengerOrder.length){
+    // no more named passengers, just continue toward terminus
+    setActionButtonsForState('idle');
+    setTimeout(()=>advanceToNextStop(), 1800);
+    return;
+  }
+  const pid = state.passengerOrder[idx];
+  const p = getPassengerById(pid);
+  state.currentPassenger = pid;
+  state.observed = false;
+  state.ticketChecked = false;
+  meta.seenPassengers[pid] = true;
+  saveMeta();
+  checkCollectionAchievements();
+
+  Audio_.sfxDoorOpen();
+  renderPassenger(p, false, false);
+  setNarrative(`<span class="speaker">BOARDING:</span> A passenger climbs aboard and finds a seat. ${maybeIntrusiveThought()}`);
+  setActionButtonsForState('encounter');
+  saveRun();
+}
+
+function maybeIntrusiveThought(){
+  if(state.sanity < 35 && Math.random() < 0.4){
+    return `<br><span style="color:#9a978c;font-size:12px;">(${INTRUSIVE_THOUGHTS[Math.floor(Math.random()*INTRUSIVE_THOUGHTS.length)]})</span>`;
+  }
+  return '';
+}
+
+/* ============================================================
+   PASSENGER RENDERING
+   ============================================================ */
+function renderPassenger(p, observed, ticketChecked){
+  const stage = document.getElementById('passenger-stage');
+  stage.classList.remove('passenger-fade-in');
+  stage.innerHTML = passengerSilhouette(p, ticketChecked);
+  void stage.offsetWidth;
+  stage.classList.add('passenger-fade-in');
+}
+
+function renderEmptyBusInterior(){
+  const stage = document.getElementById('passenger-stage');
+  stage.innerHTML = '';
+  // background rows are static SVG already in markup; nothing else needed for empty state
+}
+
+/* ============================================================
+   ACTION BUTTON STATE
+   ============================================================ */
+function setActionButtonsForState(mode){
+  const observeBtn = document.getElementById('btn-observe');
+  const ticketBtn = document.getElementById('btn-ticket');
+  const rideBtn = document.getElementById('btn-letride');
+  const accuseBtn = document.getElementById('btn-accuse');
+  if(mode==='idle'){
+    observeBtn.disabled = true; ticketBtn.disabled = true;
+    rideBtn.disabled = true; accuseBtn.disabled = true;
+    ticketBtn.classList.remove('urgent');
+  } else if(mode==='encounter'){
+    observeBtn.disabled = false; ticketBtn.disabled = false;
+    rideBtn.disabled = false; accuseBtn.disabled = false;
+    ticketBtn.classList.remove('urgent');
+  }
+}
+
+/* ============================================================
+   OBSERVE / CHECK TICKET
+   ============================================================ */
+function doObserve(){
+  if(!state.currentPassenger) return;
+  const p = getPassengerById(state.currentPassenger);
+  state.observed = true;
+  Audio_.sfxPageTurn();
+  openCluePanel(p.observe, false);
+  document.getElementById('btn-ticket').classList.add('urgent');
+  saveRun();
+}
+function doCheckTicket(){
+  if(!state.currentPassenger) return;
+  const p = getPassengerById(state.currentPassenger);
+  state.ticketChecked = true;
+  Audio_.sfxPageTurn();
+  renderPassenger(p, state.observed, true);
+  openCluePanel(p.ticket, true);
+  saveRun();
+}
+function openCluePanel(lines, isTicket){
+  const panel = document.getElementById('clue-panel');
+  const list = document.getElementById('clue-list');
+  list.innerHTML = lines.map((l,i)=>`<div class="clue-item ${isTicket && i===1 ? 'anomaly':''}">${l}</div>`).join('');
+  panel.classList.add('open');
+}
+function closeCluePanel(){
+  document.getElementById('clue-panel').classList.remove('open');
+}
+
+/* ============================================================
+   JUDGMENT — LET RIDE / ACCUSE
+   ============================================================ */
+function judgePassenger(action){
+  if(!state.currentPassenger) return;
+  const p = getPassengerById(state.currentPassenger);
+  closeCluePanel();
+  setActionButtonsForState('idle');
+
+  const correct = (action==='ride' && p.isHuman) || (action==='accuse' && !p.isHuman);
+  const usedOnlyObserve = state.observed && !state.ticketChecked;
+
+  if(action==='ride') state.rideCount++;
+  if(action==='accuse') state.accuseCount++;
+
+  if(correct){
+    state.correctCount++;
+    if(usedOnlyObserve){
+      state.quickJudgeStreak++;
+      if(state.quickJudgeStreak>=3) unlockAchievement('speedrun');
+    } else {
+      state.quickJudgeStreak = 0;
+    }
+    Audio_.sfxCorrect();
+    resolveCorrect(p, action);
+  } else {
+    state.wrongCount++;
+    state.quickJudgeStreak = 0;
+    Audio_.sfxWrong();
+    if(action==='ride' && !p.isHuman){
+      state.inhumanRidden++;
+      resolveLetInhumanRide(p);
+    } else {
+      state.humanAccused++;
+      resolveWronglyAccused(p);
+    }
+  }
+
+  if(state.accuseCount>=10) unlockAchievement('paranoid');
+  if(state.rideCount>=10) unlockAchievement('soft_touch');
+  if(state.humanAccused>=5) unlockAchievement('cruelty');
+
+  saveRun();
+}
+
+function resolveCorrect(p, action){
+  let line;
+  if(action==='ride'){
+    line = `<span class="speaker">YOU:</span> "Sit anywhere you like." ${p.flavor} They settle in, ordinary as breath. You exhale a little.`;
+  } else {
+    line = `<span class="speaker">YOU:</span> "Off. Now." ${p.accuseLine || 'It does not argue. Whatever it was, it is no longer pretending otherwise.'}`;
+    applyFx('flicker');
+  }
+  setNarrative(line);
+  changeSanity(action==='accuse' ? -1 : +1);
+  proceedAfterEncounter();
+}
+
+function resolveWronglyAccused(p){
+  setNarrative(`<span class="speaker">YOU:</span> "Off. Now." ${p.flavor}<br>They look at you, hurt, bewildered, entirely human, and step off into the cold without another word. You watch them shrink in the side mirror, and something in your chest doesn't feel right about it.`);
+  changeSanity(-12);
+  applyFx('flash');
+  proceedAfterEncounter();
+}
+
+function resolveLetInhumanRide(p){
+  state.sanityShockPending = true;
+  triggerJumpscare(p, ()=>{
+    setNarrative(`<span class="speaker">···</span> ${p.accuseLine || 'It was never going to ask permission for what comes next.'} Something is wrong with the air for the rest of the ride. You don't look at that seat again.`);
+    changeSanity(-25);
+    unlockAchievement('taken');
+    proceedAfterEncounter();
+  });
+}
+
+function proceedAfterEncounter(){
+  state.currentPassenger = null;
+  saveRun();
+  if(state.sanity<=0){
+    setTimeout(()=>triggerEnding('madness'), 1800);
+    return;
+  }
+  setTimeout(()=>{
+    renderEmptyBusInterior();
+    advanceToNextStop();
+  }, 2400);
+}
+
+/* ============================================================
+   JUMPSCARE
+   ============================================================ */
+function triggerJumpscare(p, callback){
+  const overlay = document.getElementById('jumpscare-overlay');
+  const svg = document.getElementById('jumpscare-face');
+  const app = document.getElementById('app');
+
+  // A far more hostile face: wider, asymmetric, too many teeth, eyes that don't match,
+  // rendered with a duplicated red/cyan ghost offset for a cheap chromatic-aberration snap.
+  function faceMarkup(offsetX=0, offsetY=0, tint='#8a7d6a'){
+    return `
+    <g transform="translate(${offsetX},${offsetY})">
+      <circle cx="150" cy="148" r="108" fill="${tint}"/>
+      <circle cx="150" cy="148" r="108" fill="#000" opacity="0.12"/>
+      <ellipse cx="108" cy="122" rx="17" ry="26" fill="#050505"/>
+      <ellipse cx="196" cy="128" rx="12" ry="22" fill="#050505"/>
+      <circle cx="108" cy="118" r="3" fill="#fff" opacity="0.5"/>
+      <path d="M82,206 Q150,280 222,200 Q150,250 82,206 Z" fill="#260606"/>
+      <g stroke="#f4f0e8" stroke-width="2.4">
+        <line x1="90" y1="208" x2="88" y2="226"/><line x1="104" y1="214" x2="103" y2="234"/>
+        <line x1="120" y1="218" x2="120" y2="240"/><line x1="138" y1="221" x2="139" y2="246"/>
+        <line x1="158" y1="221" x2="159" y2="247"/><line x1="176" y1="218" x2="177" y2="241"/>
+        <line x1="194" y1="213" x2="196" y2="234"/><line x1="208" y1="206" x2="211" y2="224"/>
+      </g>
+      <path d="M60,90 Q150,40 240,95" stroke="#000" stroke-width="10" fill="none" opacity="0.4"/>
+    </g>`;
+  }
+
+  svg.innerHTML = `
+    <rect x="0" y="0" width="300" height="300" fill="#000"/>
+    ${faceMarkup(-3,0,'#7a8a8a')}
+    ${faceMarkup(3,0,'#8a4a4a')}
+    ${faceMarkup(0,0,'#8a7d6a')}
+  `;
+
+  // --- BEAT 1 (0ms): the slam. Hard shake punch, full-white strobe frame, sting fires here. ---
+  Audio_.sfxJumpscareSting();
+  app.classList.remove('jolt'); void app.offsetWidth; app.classList.add('jolt');
+  overlay.classList.remove('fading');
+  overlay.classList.add('active', 'strobe-1');
+  unlockAchievement('jumpscared');
+
+  // --- BEAT 2 (~55ms, ~110ms): rapid strobe flicker — white / face / white / face ---
+  setTimeout(()=>{ overlay.classList.remove('strobe-1'); overlay.classList.add('strobe-2'); }, 55);
+  setTimeout(()=>{ overlay.classList.remove('strobe-2'); overlay.classList.add('strobe-3'); }, 110);
+
+  // --- BEAT 3 (~170ms-650ms): the hold. Face stays, creeping zoom, glitch jitter. ---
+  setTimeout(()=>{
+    overlay.classList.remove('strobe-3');
+    overlay.classList.add('hold');
+  }, 170);
+
+  // --- BEAT 4 (~650ms): hard cut to black, silence-snap ---
+  setTimeout(()=>{
+    overlay.classList.remove('hold');
+    overlay.classList.add('cut-black');
+  }, 650);
+
+  // --- BEAT 5 (~820ms): slow fade out, residual shake decay continues ---
+  setTimeout(()=>{
+    overlay.classList.remove('active','cut-black');
+    overlay.classList.add('fading');
+    callback();
+  }, 820);
+}
+
+/* ============================================================
+   HUD / UI UPDATES
+   ============================================================ */
+function updateHUD(){
+  document.getElementById('hud-stop-num').textContent = Math.min(state.stopIndex+1, TOTAL_STOPS);
+  document.getElementById('hud-stop-total').textContent = TOTAL_STOPS;
+  const nameIdx = Math.min(state.stopIndex, STOP_NAMES.length-1);
+  document.getElementById('hud-stop-name').textContent = STOP_NAMES[nameIdx];
+  updateSanityUI();
+}
+function updateSanityUI(){
+  const fill = document.getElementById('sanity-fill');
+  fill.style.width = state.sanity + '%';
+  if(state.sanity < 30){
+    document.getElementById('app').style.filter = `saturate(${0.4 + state.sanity/100*0.6})`;
+  } else {
+    document.getElementById('app').style.filter = '';
+  }
+  Audio_.setDreadLevel(1 - state.sanity/100);
+}
+
+/* ============================================================
+   ACHIEVEMENT TOAST
+   ============================================================ */
+function showAchievementToast(id){
+  const ach = ACHIEVEMENTS.find(a=>a.id===id);
+  if(!ach) return;
+  Audio_.sfxAchievement();
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className='toast';
+  el.innerHTML = `<span class="t-icon">${ach.icon}</span><div><b>COMMENDATION EARNED</b>${ach.name}</div>`;
+  container.appendChild(el);
+  setTimeout(()=>el.remove(), 4200);
+}
+
+function showSimpleToast(message, icon='✓'){
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className='toast';
+  el.innerHTML = `<span class="t-icon">${icon}</span><div>${message}</div>`;
+  container.appendChild(el);
+  setTimeout(()=>el.remove(), 4200);
+}
+
+function checkCollectionAchievements(){
+  const count = Object.keys(meta.seenPassengers).length;
+  if(count>=25) unlockAchievement('completionist_25');
+  if(count>=50) unlockAchievement('completionist_50');
+}
+
+/* ============================================================
+   ENDINGS
+   ============================================================ */
+const ENDINGS = {
+  dawn:{
+    eyebrow:'TERMINUS — DAWN BREAKS',
+    title:'The Last Stop',
+    text:"The sky over the terminus is the color of a healing bruise, not quite light yet, but no longer truly night. You park the bus, switch off the engine, and sit a moment in the sudden, enormous silence. Whatever rode with you tonight, you turned away every time it mattered. The depot manager will ask how the shift went. You won't have a good answer. You'll take the route again tomorrow anyway.",
+    achId:'ending_dawn',
+  },
+  solitary:{
+    eyebrow:'TERMINUS — THE EMPTY ROUTE',
+    title:'Alone At The Wheel',
+    text:"You reach the terminus. The bus is empty — has been for several stops, you realize, though you can't say exactly when the last passenger left or whether they were ever asked to. You did your job. You turned nothing dangerous loose on the world. But something about the quiet in the rearview mirror doesn't feel like safety. It feels like the bus agreeing with you that nobody else was worth the risk.",
+    achId:'ending_solitary',
+  },
+  madness:{
+    eyebrow:'SOMEWHERE BEFORE THE TERMINUS',
+    title:'The Conductor Forgets',
+    text:"You no longer remember which stop this is, or how many you've called correctly, or whether 'correctly' was ever a thing you were doing. The faces blur together now — human, not-human, does it matter, did it ever. Somewhere behind you, the manifest lists a conductor's name. You think, distantly, that it might be yours. The bus doesn't stop just because you've stopped understanding it.",
+    achId:'ending_madness',
+  },
+  taken:{
+    eyebrow:'ROUTE 13 — DISCONTINUED',
+    title:'Aboard Forever',
+    text:"You don't remember choosing to sit down. You don't remember the engine stopping, though it has. The seat is comfortable, in the specific way of things designed to be comfortable for a very long stay. Outside, dawn never quite arrives. Inside, someone else has taken your coat, your badge, your place at the wheel, and they're very good at impersonating relief.",
+    achId:'ending_taken_final',
+  },
+};
+
+function triggerEnding(forceType){
+  if(state.ended) return;
+  state.ended = true;
+  clearRunSave();
+
+  meta.totalRuns++;
+  const elapsed = Date.now() - state.startTime;
+  meta.playTimeMs = (meta.playTimeMs||0) + elapsed;
+  if(elapsed >= 15*60*1000) unlockAchievement('night_owl');
+
+  let type;
+  if(forceType==='madness' || state.sanity<=0){
+    type = 'madness';
+  } else if(state.inhumanRidden>0 && state.sanity < 50){
+    type = 'taken';
+  } else if(state.wrongCount===0 && state.correctCount>=Math.max(1,state.passengerOrder.length-1)){
+    type = 'dawn';
+  } else if(state.correctCount > state.wrongCount){
+    type = (state.accuseCount > state.rideCount*1.5) ? 'solitary' : 'dawn';
+  } else {
+    type = 'solitary';
+  }
+
+  unlockAchievement('first_ride');
+  if(state.wrongCount===0) unlockAchievement('perfect_route');
+  if(state.sanity>0) unlockAchievement('survivor');
+  if(state.sanity<=0) unlockAchievement('unraveled');
+  const ending = ENDINGS[type];
+  unlockAchievement(ending.achId);
+  saveMeta();
+
+  renderEnding(ending);
+}
+
+function renderEnding(ending){
+  Audio_.stopEngineHum();
+  Audio_.stopRain();
+  Audio_.stopDreadDrone();
+  document.getElementById('ending-eyebrow').textContent = ending.eyebrow;
+  document.getElementById('ending-title').textContent = ending.title;
+  document.getElementById('ending-text').textContent = ending.text;
+  document.getElementById('ending-stats').innerHTML = `
+    <div><b>${state.correctCount}</b>correct calls</div>
+    <div><b>${state.wrongCount}</b>wrong calls</div>
+    <div><b>${state.sanity}</b>sanity remaining</div>
+    <div><b>${Object.keys(meta.seenPassengers).length}/50</b>passengers met</div>
+  `;
+  const newAch = Object.keys(meta.unlockedAchievements).length;
+  document.getElementById('ending-unlocks').textContent = `${newAch} commendation(s) earned so far across all rides.`;
+  showScreen('screen-ending');
+}
+
+/* ============================================================
+   ACHIEVEMENTS SCREEN
+   ============================================================ */
+function renderAchievementsScreen(){
+  const list = document.getElementById('achievements-list');
+  const unlockedCount = ACHIEVEMENTS.filter(a=>meta.unlockedAchievements[a.id]).length;
+  document.getElementById('ach-progress-text').textContent = `${unlockedCount} / ${ACHIEVEMENTS.length} earned · ${Object.keys(meta.seenPassengers).length} / 50 passengers encountered`;
+  list.innerHTML = ACHIEVEMENTS.map(a=>{
+    const unlocked = !!meta.unlockedAchievements[a.id];
+    return `<div class="ach-row ${unlocked?'':'locked'}">
+      <div class="ach-icon">${unlocked ? a.icon : '🔒'}</div>
+      <div>
+        <div class="ach-name">${a.name}</div>
+        <div class="ach-desc">${unlocked ? a.desc : '???'}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ============================================================
+   PAUSE MENU
+   ============================================================ */
+function openPause(){
+  document.getElementById('pause-stats').innerHTML = `
+    <p>Stop ${Math.min(state.stopIndex+1,TOTAL_STOPS)} of ${TOTAL_STOPS}</p>
+    <p>Sanity: ${state.sanity}%</p>
+    <p>Correct calls: ${state.correctCount} · Wrong calls: ${state.wrongCount}</p>
+  `;
+  showScreen('screen-pause');
+}
+function closePause(){
+  showScreen('screen-game');
+}
+
+/* ============================================================
+   EVENT WIRING
+   ============================================================ */
+document.addEventListener('DOMContentLoaded', ()=>{
+  loadMeta();
+  showScreen('screen-title');
+
+  const savedRun = loadRun();
+  if(savedRun && !savedRun.ended){
+    document.getElementById('btn-continue').hidden = false;
+  }
+
+  document.getElementById('btn-newgame').addEventListener('click', ()=>{
+    if(loadRun()){
+      // confirm overwrite implicitly by just starting fresh; soft warning via narrative not needed for title flow
+    }
+    startNewRun();
+  });
+  document.getElementById('btn-continue').addEventListener('click', resumeRun);
+  document.getElementById('btn-achievements').addEventListener('click', ()=>{
+    renderAchievementsScreen();
+    showScreen('screen-achievements');
+  });
+  document.getElementById('btn-ach-close').addEventListener('click', ()=>showScreen('screen-title'));
+  document.getElementById('btn-howto').addEventListener('click', ()=>showScreen('screen-howto'));
+  document.getElementById('btn-howto-close').addEventListener('click', ()=>showScreen('screen-title'));
+  document.getElementById('btn-wipe').addEventListener('click', ()=>{
+    showScreen('screen-erase-confirm');
+  });
+  document.getElementById('btn-erase-confirm-no').addEventListener('click', ()=>{
+    showScreen('screen-title');
+  });
+  document.getElementById('btn-erase-confirm-yes').addEventListener('click', ()=>{
+    wipeAllData();
+    document.getElementById('btn-continue').hidden = true;
+    showScreen('screen-title');
+    showSimpleToast('Ticket data erased.');
+  });
+
+  document.getElementById('btn-observe').addEventListener('click', doObserve);
+  document.getElementById('btn-ticket').addEventListener('click', doCheckTicket);
+  document.getElementById('btn-letride').addEventListener('click', ()=>judgePassenger('ride'));
+  document.getElementById('btn-accuse').addEventListener('click', ()=>judgePassenger('accuse'));
+  document.getElementById('btn-clue-close').addEventListener('click', closeCluePanel);
+
+  document.getElementById('btn-pause').addEventListener('click', openPause);
+  document.getElementById('btn-resume').addEventListener('click', closePause);
+  document.getElementById('btn-pause-save').addEventListener('click', ()=>{
+    saveRun();
+    Audio_.stopEngineHum();
+    Audio_.stopRain();
+    Audio_.stopDreadDrone();
+    showScreen('screen-title');
+    document.getElementById('btn-continue').hidden = false;
+  });
+
+  document.getElementById('btn-ending-again').addEventListener('click', startNewRun);
+  document.getElementById('btn-ending-title').addEventListener('click', ()=>{
+    showScreen('screen-title');
+    document.getElementById('btn-continue').hidden = true;
+  });
+
+  // keyboard shortcuts for accessibility / convenience
+  document.addEventListener('keydown', (e)=>{
+    if(!document.getElementById('screen-game').classList.contains('active')) return;
+    if(e.key==='1') doObserve();
+    if(e.key==='2') doCheckTicket();
+    if(e.key==='3') judgePassenger('ride');
+    if(e.key==='4') judgePassenger('accuse');
+    if(e.key==='Escape') openPause();
+  });
+
+  // periodic autosave of meta playtime in case of crash/close
+  setInterval(()=>{ if(state && !state.ended) saveRun(); }, 20000);
+});
+
+/* ============================================================
+   BUS INTERIOR DECORATION — windows + background seat rows
+   generated once on load for visual richness
+   ============================================================ */
+function buildBusDecorations(){
+  const left = document.getElementById('windows-left');
+  const right = document.getElementById('windows-right');
+  const backRows = document.getElementById('seat-rows-back');
+  const frontRows = document.getElementById('seat-rows-front');
+  let lwin='', rwin='';
+  for(let i=0;i<4;i++){
+    const y = 90 + i*8;
+    const x1 = 60 - i*4, x2 = 220 - i*30;
+    lwin += `<rect x="${20+i*6}" y="${100-i*10}" width="${70-i*8}" height="${50-i*4}" rx="4" fill="url(#gradWindowNight)" stroke="#2a241c" stroke-width="2" opacity="${0.9-i*0.05}"/>`;
+    rwin += `<rect x="${800-90+i*2}" y="${100-i*10}" width="${70-i*8}" height="${50-i*4}" rx="4" fill="url(#gradWindowNight)" stroke="#2a241c" stroke-width="2" opacity="${0.9-i*0.05}"/>`;
+  }
+  left.innerHTML = lwin;
+  right.innerHTML = rwin;
+
+  // background empty seat silhouettes, receding rows
+  let back='', front='';
+  const rowsBack = [ {y:180,scale:0.55,x:[260,540]}, {y:215,scale:0.65,x:[245,555]} ];
+  rowsBack.forEach(r=>{
+    r.x.forEach(x=>{
+      back += `<g transform="translate(${x},${r.y}) scale(${r.scale})" opacity="0.5">
+        <rect x="-30" y="0" width="60" height="40" rx="6" fill="#1a1611"/>
+        <rect x="-26" y="-34" width="52" height="36" rx="8" fill="#1a1611"/>
+      </g>`;
+    });
+  });
+  backRows.innerHTML = back;
+
+  const rowsFront = [ {y:430,scale:1.15,x:[120,680]} ];
+  rowsFront.forEach(r=>{
+    r.x.forEach(x=>{
+      front += `<g transform="translate(${x},${r.y}) scale(${r.scale})" opacity="0.85">
+        <rect x="-40" y="-10" width="80" height="55" rx="8" fill="#15120e"/>
+      </g>`;
+    });
+  });
+  frontRows.innerHTML = front;
+}
+document.addEventListener('DOMContentLoaded', buildBusDecorations);
+</script>
+</body>
+</html>
